@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>كارتك — مراقب الكريديت كارد الذكي</title>
+  <meta name="description" content="تطبيق شخصي للآيفون لمتابعة الكريديت كارد، المواعيد، الفوائد، الحاسبة المالية، وتحليل أولويات الصرف من Money Manager." />
+
+  <!-- إعدادات PWA وتثبيت التطبيق على الآيفون (iOS Safari) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="كارتك" />
+  <meta name="theme-color" content="#0E3B2E" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+
+  <!-- خط عربي مالي أنيق وواضح للأرقام -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- الهيدر العلوي -->
+    <header class="top-bar">
+      <div class="brand">
+        <img src="./assets/icon-192.png" alt="شعار كارتك" class="brand-icon" />
+        <div>
+          <h1 class="brand-title" id="headerTitle">كارتك</h1>
+          <p class="brand-subtitle" id="headerSubtitle">ملخصك المالي الشخصي</p>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="icon-btn" id="themeToggleBtn" title="تغيير المظهر" aria-label="تغيير المظهر">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="quickAddCardBtn" title="إضافة كارت جديد" aria-label="إضافة كارت جديد">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- محتوى الصفحات -->
+    <main class="view-container">
+      <!-- ==================== 1. الرئيسية ==================== -->
+      <section id="view-home" class="view active" aria-label="الرئيسية">
+        <div id="homeHero"></div>
+
+        <div class="quick-actions">
+          <button class="quick-btn" id="qaPayment">
+            <div class="quick-btn-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </div>
+            <span>سداد دفعة</span>
+          </button>
+          <button class="quick-btn" id="qaPurchase">
+            <div class="quick-btn-icon gold">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>
+            </div>
+            <span>مصروف كارت</span>
+          </button>
+          <button class="quick-btn" id="qaImport">
+            <div class="quick-btn-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <span>استيراد MM</span>
+          </button>
+          <button class="quick-btn" id="qaCalendar">
+            <div class="quick-btn-icon gold">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </div>
+            <span>تنبيه آيفون</span>
+          </button>
+        </div>
+
+        <div class="section-head">
+          <h2 class="section-title">التنبيهات والمواعيد القريبة</h2>
+          <button class="section-action" data-go="advisor">تحليل الأولويات</button>
+        </div>
+        <div id="homeAlerts"></div>
+
+        <div class="section-head">
+          <h2 class="section-title">كروتك الحالية</h2>
+          <button class="section-action" data-go="cards">عرض الكل</button>
+        </div>
+        <div class="card-scroller" id="homeCardsScroller"></div>
+
+        <div class="section-head">
+          <h2 class="section-title">آخر حركات الكروت</h2>
+        </div>
+        <div class="panel panel-tight" id="homeRecentActivity"></div>
+      </section>
+
+      <!-- ==================== 2. الكروت ==================== -->
+      <section id="view-cards" class="view" aria-label="الكروت">
+        <div class="section-head">
+          <h2 class="section-title">إدارة كروت الائتمان</h2>
+          <button class="btn btn-primary btn-sm" id="addCardBtn">+ كارت جديد</button>
+        </div>
+        <div id="cardsList"></div>
+      </section>
+
+      <!-- ==================== 3. الحاسبة ==================== -->
+      <section id="view-calc" class="view" aria-label="الحاسبة">
+        <div class="segmented" role="tablist">
+          <button class="seg-btn active" data-calc-tab="quick">حاسبة سريعة</button>
+          <button class="seg-btn" data-calc-tab="interest">فائدة وسداد</button>
+          <button class="seg-btn" data-calc-tab="installment">التقسيط</button>
+          <button class="seg-btn" data-calc-tab="iscore">الـ i-Score</button>
+        </div>
+
+        <!-- الحاسبة السريعة -->
+        <div id="calc-quick" class="calc-pane">
+          <div class="calc-screen">
+            <div class="calc-history" id="calcHistory"></div>
+            <div class="calc-display" id="calcDisplay">0</div>
+          </div>
+          <div class="calc-shortcuts">
+            <button class="chip-btn" data-calc-fx="vat14">+14% ضريبة</button>
+            <button class="chip-btn" data-calc-fx="disc10">−10% خصم</button>
+            <button class="chip-btn" data-calc-fx="disc20">−20% خصم</button>
+            <button class="chip-btn" data-calc-fx="min5">5% حد أدنى</button>
+            <button class="chip-btn primary-chip" id="calcSendToCard">أضف لكارت ←</button>
+          </div>
+          <div class="calc-pad" id="calcPad">
+            <button class="calc-key fn" data-key="C">C</button>
+            <button class="calc-key fn" data-key="BS">⌫</button>
+            <button class="calc-key fn" data-key="%">%</button>
+            <button class="calc-key op" data-key="/">÷</button>
+
+            <button class="calc-key" data-key="7">7</button>
+            <button class="calc-key" data-key="8">8</button>
+            <button class="calc-key" data-key="9">9</button>
+            <button class="calc-key op" data-key="*">×</button>
+
+            <button class="calc-key" data-key="4">4</button>
+            <button class="calc-key" data-key="5">5</button>
+            <button class="calc-key" data-key="6">6</button>
+            <button class="calc-key op" data-key="-">−</button>
+
+            <button class="calc-key" data-key="1">1</button>
+            <button class="calc-key" data-key="2">2</button>
+            <button class="calc-key" data-key="3">3</button>
+            <button class="calc-key op" data-key="+">+</button>
+
+            <button class="calc-key wide" data-key="0">0</button>
+            <button class="calc-key" data-key=".">.</button>
+            <button class="calc-key eq" data-key="=">=</button>
+          </div>
+        </div>
+
+        <!-- حاسبة الفائدة وخطة السداد -->
+        <div id="calc-interest" class="calc-pane" style="display:none;">
+          <div class="panel">
+            <div class="field">
+              <label for="intCardPick">اختر كارت لتعبئة البيانات تلقائياً (اختياري)</label>
+              <select id="intCardPick" class="select"></select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="intBalance">المديونية الحالية</label>
+                <input id="intBalance" type="number" inputmode="decimal" class="input num" value="15000" min="0" />
+              </div>
+              <div class="field">
+                <label for="intMonthlyRate">الفائدة الشهرية (%)</label>
+                <input id="intMonthlyRate" type="number" inputmode="decimal" class="input num" value="3.2" step="0.1" min="0" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="intMinPct">الحد الأدنى للسداد (%)</label>
+                <input id="intMinPct" type="number" inputmode="decimal" class="input num" value="5" step="0.5" min="1" />
+              </div>
+              <div class="field">
+                <label for="intCustomPay">المبلغ اللي هتدفعه شهرياً</label>
+                <input id="intCustomPay" type="number" inputmode="decimal" class="input num" value="3000" min="0" />
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" id="runInterestCalc">احسب مقارنة السداد</button>
+            <div id="interestResult"></div>
+          </div>
+        </div>
+
+        <!-- حاسبة التقسيط -->
+        <div id="calc-installment" class="calc-pane" style="display:none;">
+          <div class="panel">
+            <div class="field-row">
+              <div class="field">
+                <label for="instPrice">سعر المنتج كاش</label>
+                <input id="instPrice" type="number" inputmode="decimal" class="input num" value="20000" min="0" />
+              </div>
+              <div class="field">
+                <label for="instMonths">عدد الشهور</label>
+                <input id="instMonths" type="number" inputmode="numeric" class="input num" value="12" min="1" max="60" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="instRate">نسبة الفائدة الشهرية (%)</label>
+                <input id="instRate" type="number" inputmode="decimal" class="input num" value="1.5" step="0.1" min="0" />
+              </div>
+              <div class="field">
+                <label for="instFee">مصاريف إدارية (%)</label>
+                <input id="instFee" type="number" inputmode="decimal" class="input num" value="0" step="0.25" min="0" />
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" id="runInstallmentCalc">احسب القسط والتكلفة الفعلية</button>
+            <div id="installmentResult"></div>
+          </div>
+        </div>
+
+        <!-- حاسبة الـ i-Score ونسبة الاستهلاك -->
+        <div id="calc-iscore" class="calc-pane" style="display:none;">
+          <div class="panel">
+            <div class="field-row">
+              <div class="field">
+                <label for="utilLimit">إجمالي الحد الائتماني</label>
+                <input id="utilLimit" type="number" inputmode="decimal" class="input num" value="50000" min="1" />
+              </div>
+              <div class="field">
+                <label for="utilBalance">الرصيد المستخدم حالياً</label>
+                <input id="utilBalance" type="number" inputmode="decimal" class="input num" value="22000" min="0" />
+              </div>
+            </div>
+            <button class="btn btn-primary btn-block" id="runUtilCalc">احسب وضعك في الـ i-Score</button>
+            <div id="utilResult"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. الأولويات و Money Manager ==================== -->
+      <section id="view-advisor" class="view" aria-label="الأولويات و Money Manager">
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h2 class="section-title" style="margin:0;">الربط مع Money Manager</h2>
+            <span class="badge badge-gold" id="mmCountBadge">0 حركة</span>
+          </div>
+          <label for="mmFileInput" class="drop-zone" id="mmDropZone">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <p>اضغط لرفع ملف CSV أو TSV أو Excel</p>
+            <small>المُصدّر من Money Manager (More → Backup → Export)</small>
+          </label>
+          <input type="file" id="mmFileInput" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden />
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+            <button class="btn btn-secondary btn-sm" id="mmPasteOpenBtn">لصق نص / جدول</button>
+            <button class="btn btn-gold btn-sm" id="mmDemoBtn">جرّب ببيانات تجريبية</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2 class="section-title">خطة أولويات الصرف والسداد</h2>
+        </div>
+        <div class="panel">
+          <div class="field-row">
+            <div class="field" style="margin-bottom:8px;">
+              <label for="advIncome">دخلك الشهري المتوقع</label>
+              <input id="advIncome" type="number" inputmode="decimal" class="input num" placeholder="مثلاً 25000" />
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label for="advEssentials">التزاماتك الثابتة (إيجار/فواتير)</label>
+              <input id="advEssentials" type="number" inputmode="decimal" class="input num" placeholder="مثلاً 8000" />
+            </div>
+          </div>
+          <div class="segmented" style="margin-bottom:0;">
+            <button class="seg-btn active" data-strategy="avalanche">الأفالنْش (أعلى فائدة)</button>
+            <button class="seg-btn" data-strategy="snowball">السنوبول (أقل دين)</button>
+          </div>
+        </div>
+
+        <div id="advisorSummary" style="margin-top:12px;"></div>
+        <div id="advisorPriorities"></div>
+
+        <div class="section-head">
+          <h2 class="section-title">تحليل المصاريف حسب الفئة</h2>
+        </div>
+        <div class="panel" id="advisorCategories"></div>
+
+        <div class="section-head">
+          <h2 class="section-title">المعاملات المستوردة</h2>
+          <button class="section-action" id="clearMmBtn" style="color:var(--danger);">مسح</button>
+        </div>
+        <div class="panel panel-tight">
+          <div class="field" style="margin-bottom:8px;">
+            <input id="txSearchInput" type="search" class="input" placeholder="ابحث في المصاريف أو الفئات..." />
+          </div>
+          <div id="mmTransactionsList"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. الإعدادات والتعلّم ==================== -->
+      <section id="view-settings" class="view" aria-label="الإعدادات">
+        <div class="section-head"><h2 class="section-title">التخصيص</h2></div>
+        <div class="settings-group">
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-title">العملة الأساسية</div>
+              <div class="settings-row-sub">تظهر جنب كل الأرقام في التطبيق</div>
+            </div>
+            <select id="currencySelect" class="select" style="width:120px; height:38px;">
+              <option value="EGP">EGP ج.م</option>
+              <option value="USD">USD $</option>
+              <option value="SAR">SAR ر.س</option>
+              <option value="AED">AED د.إ</option>
+              <option value="EUR">EUR €</option>
+            </select>
+          </div>
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-title">المظهر</div>
+              <div class="settings-row-sub">تلقائي حسب الآيفون أو اختيار يدوي</div>
+            </div>
+            <select id="themeSelect" class="select" style="width:120px; height:38px;">
+              <option value="auto">تلقائي</option>
+              <option value="light">فاتح</option>
+              <option value="dark">داكن</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-head"><h2 class="section-title">بياناتك ونسخك الاحتياطية</h2></div>
+        <div class="settings-group">
+          <button class="settings-row" id="exportCalendarAllBtn">
+            <div>
+              <div class="settings-row-title">تصدير كل مواعيد السداد للتقويم (.ics)</div>
+              <div class="settings-row-sub">عشان يوصلك تنبيه حقيقي على شاشة الآيفون</div>
+            </div>
+            <span>←</span>
+          </button>
+          <button class="settings-row" id="exportBackupBtn">
+            <div>
+              <div class="settings-row-title">تحميل نسخة احتياطية (.json)</div>
+              <div class="settings-row-sub">بياناتك محفوظة محلياً فقط على موبايلك</div>
+            </div>
+            <span>←</span>
+          </button>
+          <button class="settings-row" id="importBackupBtn">
+            <div>
+              <div class="settings-row-title">استرجاع نسخة احتياطية (.json)</div>
+              <div class="settings-row-sub">لنقل بياناتك بين الكمبيوتر والآيفون</div>
+            </div>
+            <span>←</span>
+          </button>
+          <input type="file" id="backupFileInput" accept=".json" hidden />
+          <button class="settings-row" id="loadSampleDataBtn">
+            <div>
+              <div class="settings-row-title">إعادة تحميل بيانات تجريبية</div>
+              <div class="settings-row-sub">كروت ومصاريف مصرية عشان تجرب التطبيق</div>
+            </div>
+            <span>←</span>
+          </button>
+          <button class="settings-row" id="resetAllBtn">
+            <div>
+              <div class="settings-row-title" style="color:var(--danger);">مسح كل البيانات والبدء من الصفر</div>
+              <div class="settings-row-sub">يحذف الكروت والمعاملات من هذا الجهاز</div>
+            </div>
+            <span>←</span>
+          </button>
+        </div>
+
+        <div class="section-head"><h2 class="section-title">تسطيب التطبيق على الآيفون</h2></div>
+        <div class="panel">
+          <ol class="step-list" style="margin-top:0;">
+            <li>ارفع مجلد <span class="code-chip">kartak-app</span> على <strong>Netlify Drop</strong> أو <strong>GitHub Pages</strong> عشان تاخد رابط <span class="code-chip">https://</span> مجاني.</li>
+            <li>افتح الرابط على الآيفون من متصفح <strong>Safari</strong> (مش Chrome).</li>
+            <li>اضغط زرار <strong>المشاركة (Share)</strong> اللي في نص الشاشة تحت.</li>
+            <li>اختار <strong>Add to Home Screen</strong> ← <strong>إضافة</strong>.</li>
+            <li>هتلاقي أيقونة <strong>كارتك</strong> على شاشتك الرئيسية، بيفتح من غير شريط Safari وبيشتغل أوفلاين 100%!</li>
+          </ol>
+          <div style="margin-top:12px; font-size:12px; color:var(--ink-muted); border-top:1px solid var(--line); padding-top:10px;">
+            ملفات الكود اللي تذاكر منها:
+            <span class="code-chip">index.html</span>
+            <span class="code-chip">styles.css</span>
+            <span class="code-chip">js/calculator.js</span>
+            <span class="code-chip">js/moneyManager.js</span>
+            <span class="code-chip">js/advisor.js</span>
+            <span class="code-chip">js/storage.js</span>
+            <span class="code-chip">sw.js</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- شريط التنقل السفلي -->
+    <nav class="tab-bar" aria-label="التنقل الرئيسي">
+      <button class="tab-btn active" data-tab="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        <span>الرئيسية</span>
+      </button>
+      <button class="tab-btn" data-tab="cards">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        <span>الكروت</span>
+      </button>
+      <button class="tab-btn" data-tab="calc">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2.5"/><line x1="8" y1="6" x2="16" y2="6"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h8"/></svg>
+        <span>الحاسبة</span>
+      </button>
+      <button class="tab-btn" data-tab="advisor">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+        <span>الأولويات</span>
+      </button>
+      <button class="tab-btn" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>الإعدادات</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- نافذة سفلية ديناميكية (Bottom Sheet Modal) -->
+  <div class="sheet-backdrop" id="sheetBackdrop" role="dialog" aria-modal="true">
+    <div class="sheet" id="sheetContent"></div>
+  </div>
+
+  <!-- إشعار Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
