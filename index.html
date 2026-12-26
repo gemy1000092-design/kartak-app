@@ -1,40 +1,100 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-theme="auto">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>كارتك — مراقب الكريديت كارد الذكي</title>
-  <meta name="description" content="تطبيق شخصي للآيفون لمتابعة الكريديت كارد، المواعيد، الفوائد، الحاسبة المالية، وتحليل أولويات الصرف من Money Manager." />
+  <title>Gemy — مراقب الكريديت كارد الذكي</title>
+  <meta name="description" content="تطبيقك الشخصي المشفّر للآيفون لمتابعة الكريديت كارد، المواعيد، الفوائد، الحاسبة المالية، وتحليل أولويات الصرف من Money Manager." />
 
-  <!-- إعدادات PWA وتثبيت التطبيق على الآيفون (iOS Safari) -->
+  <!-- إعدادات PWA وتثبيت التطبيق على الآيفون كأيقونة مستقلة -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="كارتك" />
-  <meta name="theme-color" content="#0E3B2E" />
+  <meta name="apple-mobile-web-app-title" content="Gemy" />
+  <meta name="theme-color" content="#0b0b0e" />
 
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="manifest" href="./manifest.json?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png?v=2" />
 
   <!-- خط عربي مالي أنيق وواضح للأرقام -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- ==================== شاشة الحساب والقفل المشفّر ==================== -->
+  <div id="authScreen" class="auth-overlay">
+    <div class="auth-card">
+      <img src="./assets/gemy-logo-full.png?v=2" alt="Gemy Logo" class="auth-logo" />
+      <h1 class="auth-title" id="authTitle">مرحباً بيك في Gemy</h1>
+      <p class="auth-sub" id="authSubtitle">أنشئ حسابك الشخصي المشفّر — كل بياناتك بتتخزن على موبايلك وحدك.</p>
+
+      <div id="authError" class="auth-error" style="display:none;"></div>
+
+      <!-- نموذج إنشاء حساب جديد -->
+      <form id="signupForm" style="display:none;">
+        <div class="field">
+          <label for="suName">اسمك</label>
+          <input id="suName" class="input" required placeholder="مثلاً جيمي" autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="suUsername">اسم المستخدم أو الإيميل</label>
+          <input id="suUsername" class="input" required minlength="3" placeholder="gemy" autocomplete="username" style="direction:ltr; text-align:right;" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="suPass">كلمة المرور / PIN</label>
+            <input id="suPass" type="password" class="input" required minlength="4" placeholder="••••" autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="suPass2">تأكيد كلمة المرور</label>
+            <input id="suPass2" type="password" class="input" required minlength="4" placeholder="••••" autocomplete="new-password" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">إنشاء حسابي والبدء من الصفر</button>
+        <button type="button" class="btn btn-secondary btn-block" id="authRestoreBtn" style="margin-top:9px;">
+          استرجاع حساب من نسخة مشفّرة
+        </button>
+        <input type="file" id="authRestoreFileInput" accept=".json" hidden />
+        <p class="auth-note">
+          🔒 حماية حقيقية <strong>AES-256-GCM</strong> على جهازك فقط. احتفظ بكلمة المرور لأن مفيش سيرفر خارجي يرجّعها لو نسيتها.
+        </p>
+      </form>
+
+      <!-- نموذج تسجيل الدخول / فتح القفل -->
+      <form id="loginForm" style="display:none;">
+        <div class="auth-user-pill" id="loginUserPill"></div>
+        <div class="field">
+          <label for="liPass">أدخل كلمة المرور أو رمز الـ PIN</label>
+          <input id="liPass" type="password" class="input" required placeholder="••••" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">فتح حسابي</button>
+        <button type="button" class="section-action" id="authForgotResetBtn" style="width:100%; text-align:center; margin-top:12px; color:var(--ink-muted);">
+          نسيت كلمة المرور؟ مسح الحساب والبدء من جديد
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== جسم التطبيق الرئيسي ==================== -->
+  <div class="app-shell" id="appShell" style="display:none;">
     <!-- الهيدر العلوي -->
     <header class="top-bar">
       <div class="brand">
-        <img src="./assets/icon-192.png" alt="شعار كارتك" class="brand-icon" />
+        <img src="./assets/icon-192.png?v=2" alt="شعار Gemy" class="brand-icon" />
         <div>
-          <h1 class="brand-title" id="headerTitle">كارتك</h1>
+          <h1 class="brand-title" id="headerTitle">Gemy</h1>
           <p class="brand-subtitle" id="headerSubtitle">ملخصك المالي الشخصي</p>
         </div>
       </div>
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:7px;">
+        <button class="icon-btn" id="lockAppBtn" title="قفل التطبيق" aria-label="قفل التطبيق">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </button>
         <button class="icon-btn" id="themeToggleBtn" title="تغيير المظهر" aria-label="تغيير المظهر">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
@@ -117,7 +177,6 @@
           <button class="seg-btn" data-calc-tab="iscore">الـ i-Score</button>
         </div>
 
-        <!-- الحاسبة السريعة -->
         <div id="calc-quick" class="calc-pane">
           <div class="calc-screen">
             <div class="calc-history" id="calcHistory"></div>
@@ -135,29 +194,24 @@
             <button class="calc-key fn" data-key="BS">⌫</button>
             <button class="calc-key fn" data-key="%">%</button>
             <button class="calc-key op" data-key="/">÷</button>
-
             <button class="calc-key" data-key="7">7</button>
             <button class="calc-key" data-key="8">8</button>
             <button class="calc-key" data-key="9">9</button>
             <button class="calc-key op" data-key="*">×</button>
-
             <button class="calc-key" data-key="4">4</button>
             <button class="calc-key" data-key="5">5</button>
             <button class="calc-key" data-key="6">6</button>
             <button class="calc-key op" data-key="-">−</button>
-
             <button class="calc-key" data-key="1">1</button>
             <button class="calc-key" data-key="2">2</button>
             <button class="calc-key" data-key="3">3</button>
             <button class="calc-key op" data-key="+">+</button>
-
             <button class="calc-key wide" data-key="0">0</button>
             <button class="calc-key" data-key=".">.</button>
             <button class="calc-key eq" data-key="=">=</button>
           </div>
         </div>
 
-        <!-- حاسبة الفائدة وخطة السداد -->
         <div id="calc-interest" class="calc-pane" style="display:none;">
           <div class="panel">
             <div class="field">
@@ -167,7 +221,7 @@
             <div class="field-row">
               <div class="field">
                 <label for="intBalance">المديونية الحالية</label>
-                <input id="intBalance" type="number" inputmode="decimal" class="input num" value="15000" min="0" />
+                <input id="intBalance" type="number" inputmode="decimal" class="input num" value="0" min="0" />
               </div>
               <div class="field">
                 <label for="intMonthlyRate">الفائدة الشهرية (%)</label>
@@ -181,7 +235,7 @@
               </div>
               <div class="field">
                 <label for="intCustomPay">المبلغ اللي هتدفعه شهرياً</label>
-                <input id="intCustomPay" type="number" inputmode="decimal" class="input num" value="3000" min="0" />
+                <input id="intCustomPay" type="number" inputmode="decimal" class="input num" value="0" min="0" />
               </div>
             </div>
             <button class="btn btn-primary btn-block" id="runInterestCalc">احسب مقارنة السداد</button>
@@ -189,13 +243,12 @@
           </div>
         </div>
 
-        <!-- حاسبة التقسيط -->
         <div id="calc-installment" class="calc-pane" style="display:none;">
           <div class="panel">
             <div class="field-row">
               <div class="field">
                 <label for="instPrice">سعر المنتج كاش</label>
-                <input id="instPrice" type="number" inputmode="decimal" class="input num" value="20000" min="0" />
+                <input id="instPrice" type="number" inputmode="decimal" class="input num" value="0" min="0" />
               </div>
               <div class="field">
                 <label for="instMonths">عدد الشهور</label>
@@ -205,7 +258,7 @@
             <div class="field-row">
               <div class="field">
                 <label for="instRate">نسبة الفائدة الشهرية (%)</label>
-                <input id="instRate" type="number" inputmode="decimal" class="input num" value="1.5" step="0.1" min="0" />
+                <input id="instRate" type="number" inputmode="decimal" class="input num" value="0" step="0.1" min="0" />
               </div>
               <div class="field">
                 <label for="instFee">مصاريف إدارية (%)</label>
@@ -217,17 +270,16 @@
           </div>
         </div>
 
-        <!-- حاسبة الـ i-Score ونسبة الاستهلاك -->
         <div id="calc-iscore" class="calc-pane" style="display:none;">
           <div class="panel">
             <div class="field-row">
               <div class="field">
                 <label for="utilLimit">إجمالي الحد الائتماني</label>
-                <input id="utilLimit" type="number" inputmode="decimal" class="input num" value="50000" min="1" />
+                <input id="utilLimit" type="number" inputmode="decimal" class="input num" value="0" min="1" />
               </div>
               <div class="field">
                 <label for="utilBalance">الرصيد المستخدم حالياً</label>
-                <input id="utilBalance" type="number" inputmode="decimal" class="input num" value="22000" min="0" />
+                <input id="utilBalance" type="number" inputmode="decimal" class="input num" value="0" min="0" />
               </div>
             </div>
             <button class="btn btn-primary btn-block" id="runUtilCalc">احسب وضعك في الـ i-Score</button>
@@ -254,10 +306,7 @@
           </label>
           <input type="file" id="mmFileInput" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden />
 
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
-            <button class="btn btn-secondary btn-sm" id="mmPasteOpenBtn">لصق نص / جدول</button>
-            <button class="btn btn-gold btn-sm" id="mmDemoBtn">جرّب ببيانات تجريبية</button>
-          </div>
+          <button class="btn btn-secondary btn-block btn-sm" id="mmPasteOpenBtn" style="margin-top:10px;">أو الصق نص / جدول CSV</button>
         </div>
 
         <div class="section-head">
@@ -266,12 +315,12 @@
         <div class="panel">
           <div class="field-row">
             <div class="field" style="margin-bottom:8px;">
-              <label for="advIncome">دخلك الشهري المتوقع</label>
-              <input id="advIncome" type="number" inputmode="decimal" class="input num" placeholder="مثلاً 25000" />
+              <label for="advIncome">دخلك الشهري</label>
+              <input id="advIncome" type="number" inputmode="decimal" class="input num" placeholder="أدخل دخلك الشهري" />
             </div>
             <div class="field" style="margin-bottom:8px;">
-              <label for="advEssentials">التزاماتك الثابتة (إيجار/فواتير)</label>
-              <input id="advEssentials" type="number" inputmode="decimal" class="input num" placeholder="مثلاً 8000" />
+              <label for="advEssentials">التزاماتك الثابتة</label>
+              <input id="advEssentials" type="number" inputmode="decimal" class="input num" placeholder="إيجار وفواتير" />
             </div>
           </div>
           <div class="segmented" style="margin-bottom:0;">
@@ -300,8 +349,33 @@
         </div>
       </section>
 
-      <!-- ==================== 5. الإعدادات والتعلّم ==================== -->
-      <section id="view-settings" class="view" aria-label="الإعدادات">
+      <!-- ==================== 5. الإعدادات وحسابي ==================== -->
+      <section id="view-settings" class="view" aria-label="الإعدادات وحسابي">
+        <div class="section-head"><h2 class="section-title">حسابي الشخصي والأمان</h2></div>
+        <div class="settings-group">
+          <div class="settings-row">
+            <div>
+              <div class="settings-row-title" id="accountDisplayName">—</div>
+              <div class="settings-row-sub" id="accountUsername">—</div>
+            </div>
+            <span class="badge badge-ok">AES-256 مشفّر</span>
+          </div>
+          <button class="settings-row" id="changePassBtn">
+            <div>
+              <div class="settings-row-title">تغيير كلمة المرور / رمز الـ PIN</div>
+              <div class="settings-row-sub">يعيد تشفير كل بياناتك بمفتاح جديد</div>
+            </div>
+            <span>←</span>
+          </button>
+          <button class="settings-row" id="settingsLockBtn">
+            <div>
+              <div class="settings-row-title">قفل التطبيق الآن</div>
+              <div class="settings-row-sub">يطلب كلمة المرور عند العودة</div>
+            </div>
+            <span>←</span>
+          </button>
+        </div>
+
         <div class="section-head"><h2 class="section-title">التخصيص</h2></div>
         <div class="settings-group">
           <div class="settings-row">
@@ -320,75 +394,47 @@
           <div class="settings-row">
             <div>
               <div class="settings-row-title">المظهر</div>
-              <div class="settings-row-sub">تلقائي حسب الآيفون أو اختيار يدوي</div>
+              <div class="settings-row-sub">تلقائي حسب الآيفون أو يدوي</div>
             </div>
             <select id="themeSelect" class="select" style="width:120px; height:38px;">
-              <option value="auto">تلقائي</option>
-              <option value="light">فاتح</option>
               <option value="dark">داكن</option>
+              <option value="light">فاتح</option>
+              <option value="auto">تلقائي</option>
             </select>
           </div>
         </div>
 
-        <div class="section-head"><h2 class="section-title">بياناتك ونسخك الاحتياطية</h2></div>
+        <div class="section-head"><h2 class="section-title">النسخ الاحتياطية والتقويم</h2></div>
         <div class="settings-group">
           <button class="settings-row" id="exportCalendarAllBtn">
             <div>
-              <div class="settings-row-title">تصدير كل مواعيد السداد للتقويم (.ics)</div>
-              <div class="settings-row-sub">عشان يوصلك تنبيه حقيقي على شاشة الآيفون</div>
+              <div class="settings-row-title">تصدير مواعيد السداد للتقويم (.ics)</div>
+              <div class="settings-row-sub">تنبيه حقيقي على شاشة الآيفون</div>
             </div>
             <span>←</span>
           </button>
           <button class="settings-row" id="exportBackupBtn">
             <div>
-              <div class="settings-row-title">تحميل نسخة احتياطية (.json)</div>
-              <div class="settings-row-sub">بياناتك محفوظة محلياً فقط على موبايلك</div>
+              <div class="settings-row-title">تصدير نسخة احتياطية مشفّرة (.gemy.json)</div>
+              <div class="settings-row-sub">تقدر تحفظها في iCloud Drive بأمان</div>
             </div>
             <span>←</span>
           </button>
           <button class="settings-row" id="importBackupBtn">
             <div>
-              <div class="settings-row-title">استرجاع نسخة احتياطية (.json)</div>
-              <div class="settings-row-sub">لنقل بياناتك بين الكمبيوتر والآيفون</div>
+              <div class="settings-row-title">استرجاع نسخة احتياطية مشفّرة</div>
+              <div class="settings-row-sub">لنقل حسابك لأي موبايل جديد</div>
             </div>
             <span>←</span>
           </button>
           <input type="file" id="backupFileInput" accept=".json" hidden />
-          <button class="settings-row" id="loadSampleDataBtn">
-            <div>
-              <div class="settings-row-title">إعادة تحميل بيانات تجريبية</div>
-              <div class="settings-row-sub">كروت ومصاريف مصرية عشان تجرب التطبيق</div>
-            </div>
-            <span>←</span>
-          </button>
           <button class="settings-row" id="resetAllBtn">
             <div>
-              <div class="settings-row-title" style="color:var(--danger);">مسح كل البيانات والبدء من الصفر</div>
-              <div class="settings-row-sub">يحذف الكروت والمعاملات من هذا الجهاز</div>
+              <div class="settings-row-title" style="color:var(--danger);">حذف الحساب وكل البيانات نهائياً</div>
+              <div class="settings-row-sub">يمسح الحساب والخزنة المشفّرة من هذا الجهاز</div>
             </div>
             <span>←</span>
           </button>
-        </div>
-
-        <div class="section-head"><h2 class="section-title">تسطيب التطبيق على الآيفون</h2></div>
-        <div class="panel">
-          <ol class="step-list" style="margin-top:0;">
-            <li>ارفع مجلد <span class="code-chip">kartak-app</span> على <strong>Netlify Drop</strong> أو <strong>GitHub Pages</strong> عشان تاخد رابط <span class="code-chip">https://</span> مجاني.</li>
-            <li>افتح الرابط على الآيفون من متصفح <strong>Safari</strong> (مش Chrome).</li>
-            <li>اضغط زرار <strong>المشاركة (Share)</strong> اللي في نص الشاشة تحت.</li>
-            <li>اختار <strong>Add to Home Screen</strong> ← <strong>إضافة</strong>.</li>
-            <li>هتلاقي أيقونة <strong>كارتك</strong> على شاشتك الرئيسية، بيفتح من غير شريط Safari وبيشتغل أوفلاين 100%!</li>
-          </ol>
-          <div style="margin-top:12px; font-size:12px; color:var(--ink-muted); border-top:1px solid var(--line); padding-top:10px;">
-            ملفات الكود اللي تذاكر منها:
-            <span class="code-chip">index.html</span>
-            <span class="code-chip">styles.css</span>
-            <span class="code-chip">js/calculator.js</span>
-            <span class="code-chip">js/moneyManager.js</span>
-            <span class="code-chip">js/advisor.js</span>
-            <span class="code-chip">js/storage.js</span>
-            <span class="code-chip">sw.js</span>
-          </div>
         </div>
       </section>
     </main>
@@ -412,13 +458,13 @@
         <span>الأولويات</span>
       </button>
       <button class="tab-btn" data-tab="settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>الإعدادات</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>حسابي</span>
       </button>
     </nav>
   </div>
 
-  <!-- نافذة سفلية ديناميكية (Bottom Sheet Modal) -->
+  <!-- نافذة سفلية ديناميكية -->
   <div class="sheet-backdrop" id="sheetBackdrop" role="dialog" aria-modal="true">
     <div class="sheet" id="sheetContent"></div>
   </div>
@@ -426,6 +472,6 @@
   <!-- إشعار Toast -->
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

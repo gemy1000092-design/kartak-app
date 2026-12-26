@@ -1,20 +1,19 @@
 /* ==========================================================================
-   sw.js — Service Worker لتشغيل التطبيق أوفلاين على الآيفون
-   ==========================================================================
-   بيخزّن ملفات التطبيق الأساسية على الموبايل أول ما تفتحه،
-   وبعدين بيفتح بسرعة البرق حتى لو مفيش إنترنت!
+   sw.js — Service Worker لتطبيق Gemy (تحديث تلقائي + أوفلاين)
    ========================================================================== */
 
-const CACHE_NAME = 'kartak-pwa-v1';
+const CACHE_NAME = 'gemy-pwa-v2';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './manifest.json',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
-  './assets/apple-touch-icon.png',
-  './js/app.js',
+  './styles.css?v=2',
+  './manifest.json?v=2',
+  './assets/icon-192.png?v=2',
+  './assets/icon-512.png?v=2',
+  './assets/apple-touch-icon.png?v=2',
+  './assets/gemy-logo-full.png?v=2',
+  './js/app.js?v=2',
+  './js/auth.js',
   './js/storage.js',
   './js/calculator.js',
   './js/moneyManager.js',
@@ -37,21 +36,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-First: يسحب آخر تحديث لما يكون فيه إنترنت، ويفتح من الكاش لما تكون أوفلاين
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // نخزّن ملفات التطبيق المحلية بنظام Cache-First
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then(
-        (cached) =>
-          cached ||
-          fetch(event.request).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-            return res;
-          })
-      )
+      fetch(event.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return res;
+        })
+        .catch(() => caches.match(event.request))
     );
   }
 });

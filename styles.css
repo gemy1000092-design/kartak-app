@@ -7,42 +7,42 @@
    ========================================================================== */
 
 :root {
-  /* ألوان الخلفية والسطوح (الوضع الفاتح — عاجي دافئ + زمردي داكن + ذهبي) */
-  --bg: #f4f5f1;
-  --bg-subtle: #eceee8;
+  /* ألوان الخلفية والسطوح (الوضع الفاتح — بلاتيني + عنابي داكن + فضي) */
+  --bg: #f5f4f6;
+  --bg-subtle: #eceaef;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --surface-muted: #f0f2ed;
-  --glass: rgba(255, 255, 255, 0.84);
+  --surface-muted: #f1eff3;
+  --glass: rgba(255, 255, 255, 0.86);
 
   /* النصوص */
-  --ink: #16201c;
-  --ink-secondary: #4e5e57;
-  --ink-muted: #76857f;
+  --ink: #151418;
+  --ink-secondary: #534f57;
+  --ink-muted: #7a7480;
 
-  /* الهوية الأساسية (أخضر زمردي بنكي + ذهبي هادي) */
-  --primary: #0e3b2e;
-  --primary-hover: #144d3c;
-  --primary-soft: rgba(14, 59, 46, 0.08);
+  /* هوية Gemy (عنابي داكن + فضي/بلاتيني) */
+  --primary: #8b122b;
+  --primary-hover: #a51734;
+  --primary-soft: rgba(139, 18, 43, 0.09);
   --primary-ink: #ffffff;
 
-  --gold: #b08a38;
-  --gold-soft: rgba(176, 138, 56, 0.12);
+  --gold: #5e636e;
+  --gold-soft: rgba(94, 99, 110, 0.12);
 
   /* ألوان الحالة الدلالية */
   --ok: #1d7a54;
   --ok-soft: rgba(29, 122, 84, 0.10);
   --warn: #b7771a;
   --warn-soft: rgba(183, 119, 26, 0.12);
-  --danger: #bd3b35;
-  --danger-soft: rgba(189, 59, 53, 0.10);
+  --danger: #b52430;
+  --danger-soft: rgba(181, 36, 48, 0.10);
 
   /* الحدود والظلال */
-  --line: rgba(22, 32, 28, 0.08);
-  --line-strong: rgba(22, 32, 28, 0.15);
-  --shadow-xs: 0 1px 2px rgba(14, 30, 24, 0.04);
-  --shadow-sm: 0 4px 16px rgba(14, 30, 24, 0.05), 0 1px 2px rgba(14, 30, 24, 0.04);
-  --shadow-md: 0 12px 32px rgba(14, 30, 24, 0.09);
+  --line: rgba(21, 20, 24, 0.09);
+  --line-strong: rgba(21, 20, 24, 0.16);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.11);
 
   /* المسافات والانحناءات */
   --radius-sm: 12px;
@@ -62,75 +62,75 @@
   --max-width: 520px;
 }
 
-/* الوضع الداكن التلقائي أو اليدوي */
+/* الوضع الداكن (الافتراضي ليليق بلوجو Gemy الأسود والعنابي والفضي) */
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] {
-    --bg: #0f1412;
-    --bg-subtle: #151b19;
-    --surface: #18201d;
-    --surface-elevated: #1e2824;
-    --surface-muted: #212b27;
-    --glass: rgba(21, 27, 25, 0.86);
+    --bg: #0b0b0e;
+    --bg-subtle: #050507;
+    --surface: #141418;
+    --surface-elevated: #1b1b21;
+    --surface-muted: #1e1e24;
+    --glass: rgba(14, 14, 18, 0.88);
 
-    --ink: #f1f5f3;
-    --ink-secondary: #a8b7b0;
-    --ink-muted: #788881;
+    --ink: #f3f4f6;
+    --ink-secondary: #b0b3bb;
+    --ink-muted: #7c808a;
 
-    --primary: #2ba67a;
-    --primary-hover: #35b889;
-    --primary-soft: rgba(43, 166, 122, 0.14);
-    --primary-ink: #071913;
+    --primary: #c02242;
+    --primary-hover: #d32a4c;
+    --primary-soft: rgba(192, 34, 66, 0.16);
+    --primary-ink: #ffffff;
 
-    --gold: #d8b25d;
-    --gold-soft: rgba(216, 178, 93, 0.14);
+    --gold: #cfd4dc;
+    --gold-soft: rgba(207, 212, 220, 0.12);
 
     --ok: #3cc18b;
     --ok-soft: rgba(60, 193, 139, 0.14);
     --warn: #e5a340;
     --warn-soft: rgba(229, 163, 64, 0.14);
-    --danger: #e4635c;
-    --danger-soft: rgba(228, 99, 92, 0.14);
+    --danger: #e45562;
+    --danger-soft: rgba(228, 85, 98, 0.15);
 
-    --line: rgba(241, 245, 243, 0.08);
-    --line-strong: rgba(241, 245, 243, 0.16);
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
-    --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.28);
-    --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.42);
+    --line: rgba(243, 244, 246, 0.08);
+    --line-strong: rgba(243, 244, 246, 0.16);
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.38);
+    --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.5);
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #0f1412;
-  --bg-subtle: #151b19;
-  --surface: #18201d;
-  --surface-elevated: #1e2824;
-  --surface-muted: #212b27;
-  --glass: rgba(21, 27, 25, 0.86);
+  --bg: #0b0b0e;
+  --bg-subtle: #050507;
+  --surface: #141418;
+  --surface-elevated: #1b1b21;
+  --surface-muted: #1e1e24;
+  --glass: rgba(14, 14, 18, 0.88);
 
-  --ink: #f1f5f3;
-  --ink-secondary: #a8b7b0;
-  --ink-muted: #788881;
+  --ink: #f3f4f6;
+  --ink-secondary: #b0b3bb;
+  --ink-muted: #7c808a;
 
-  --primary: #2ba67a;
-  --primary-hover: #35b889;
-  --primary-soft: rgba(43, 166, 122, 0.14);
-  --primary-ink: #071913;
+  --primary: #c02242;
+  --primary-hover: #d32a4c;
+  --primary-soft: rgba(192, 34, 66, 0.16);
+  --primary-ink: #ffffff;
 
-  --gold: #d8b25d;
-  --gold-soft: rgba(216, 178, 93, 0.14);
+  --gold: #cfd4dc;
+  --gold-soft: rgba(207, 212, 220, 0.12);
 
   --ok: #3cc18b;
   --ok-soft: rgba(60, 193, 139, 0.14);
   --warn: #e5a340;
   --warn-soft: rgba(229, 163, 64, 0.14);
-  --danger: #e4635c;
-  --danger-soft: rgba(228, 99, 92, 0.14);
+  --danger: #e45562;
+  --danger-soft: rgba(228, 85, 98, 0.15);
 
-  --line: rgba(241, 245, 243, 0.08);
-  --line-strong: rgba(241, 245, 243, 0.16);
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --line: rgba(243, 244, 246, 0.08);
+  --line-strong: rgba(243, 244, 246, 0.16);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.38);
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.5);
 }
 
 /* ==========================================================================
@@ -348,13 +348,14 @@ button {
   border-radius: var(--radius-md);
 }
 
-/* بطاقة الملخص الرئيسي (Hero Summary) */
+/* بطاقة الملخص الرئيسي (Hero Summary — هوية Gemy) */
 .hero-summary {
-  background: linear-gradient(155deg, #0e3b2e 0%, #16493a 55%, #112a22 100%);
-  color: #f6f7f4;
+  background: linear-gradient(148deg, #17171c 0%, #3a0b16 58%, #0e0e12 100%);
+  color: #f6f6f8;
   border-radius: var(--radius-lg);
   padding: 20px 18px 18px;
-  box-shadow: 0 14px 34px rgba(14, 59, 46, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
   position: relative;
   overflow: hidden;
 }
@@ -364,10 +365,10 @@ button {
   position: absolute;
   inset-inline-start: -45px;
   bottom: -65px;
-  width: 180px;
-  height: 180px;
+  width: 190px;
+  height: 190px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(216, 178, 93, 0.22) 0%, rgba(216, 178, 93, 0) 70%);
+  background: radial-gradient(circle, rgba(192, 34, 66, 0.34) 0%, rgba(192, 34, 66, 0) 70%);
   pointer-events: none;
 }
 
@@ -396,7 +397,7 @@ button {
 .hero-currency {
   font-size: 15px;
   font-weight: 500;
-  color: rgba(216, 178, 93, 0.96);
+  color: rgba(220, 224, 232, 0.92);
   margin-inline-start: 4px;
 }
 
@@ -418,7 +419,7 @@ button {
 .hero-meter-fill {
   height: 100%;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, #d8b25d, #3cc18b);
+  background: linear-gradient(90deg, #cfd4dc, #c02242);
   transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1517,4 +1518,96 @@ button {
   direction: ltr;
   unicode-bidi: isolate;
   display: inline-block;
+}
+
+/* ==========================================================================
+   شاشة الحساب الشخصي والقفل المشفّر (Gemy Auth Gate)
+   ========================================================================== */
+
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + var(--safe-top)) 18px calc(20px + var(--safe-bottom));
+  background:
+    radial-gradient(circle at 50% 18%, rgba(155, 22, 48, 0.28) 0%, rgba(11, 11, 14, 0) 56%),
+    var(--bg);
+  overflow-y: auto;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 28px;
+  padding: 26px 20px 22px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.36);
+  text-align: center;
+}
+
+.auth-logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  object-fit: cover;
+  margin: 0 auto 14px;
+  display: block;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.auth-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.auth-sub {
+  margin: 6px 0 18px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.auth-card form {
+  text-align: start;
+}
+
+.auth-user-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  direction: ltr;
+}
+
+.auth-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid rgba(181, 36, 48, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.auth-note {
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  text-align: center;
+  line-height: 1.55;
 }

@@ -1,24 +1,25 @@
 /* ==========================================================================
-   js/app.js — المنسّق الرئيسي لواجهة تطبيق كارتك (Controller & UI)
-   ==========================================================================
-   الملف ده بيربط بين كل الملفات اللي كتبناها:
-   - storage.js      (حفظ البيانات)
-   - calculator.js   (الحسابات المالية والآلة الحاسبة)
-   - moneyManager.js (استيراد ملفات Money Manager)
-   - advisor.js      (محرك أولويات الصرف والسداد)
-   - icsExport.js    (تصدير مواعيد السداد لتقويم الآيفون)
+   js/app.js — المنسّق الرئيسي لتطبيق Gemy الشخصي المشفّر
    ========================================================================== */
 
 import {
-  loadState,
-  saveState,
   createEmptyState,
-  createSampleState,
+  normalizeState,
   formatMoney,
   formatNumber,
   makeId,
-  downloadJsonBackup,
 } from './storage.js';
+import {
+  hasAccount,
+  getAccountMeta,
+  createAccount,
+  unlockAccount,
+  saveEncryptedVault,
+  changeAccountPassword,
+  downloadEncryptedBackup,
+  restoreEncryptedBackup,
+  wipeLocalAccount,
+} from './auth.js';
 import {
   safeEvaluate,
   getCardMetrics,
@@ -31,7 +32,9 @@ import { importMoneyManagerFile, parseMoneyManagerText } from './moneyManager.js
 import { analyzeSpendingAndPriorities } from './advisor.js';
 import { exportCardsToCalendar } from './icsExport.js';
 
-let state = loadState();
+let state = createEmptyState();
+let sessionKey = null; // مفتاح AES-GCM في الذاكرة فقط أثناء فتح الجلسة
+let currentAccount = null;
 let currentTab = 'home';
 let calcExpr = '0';
 let calcJustEvaluated = false;
@@ -39,7 +42,6 @@ let calcJustEvaluated = false;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-/** حماية النصوص قبل عرضها في HTML */
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -49,7 +51,6 @@ function esc(str) {
     .replace(/'/g, '&#39;');
 }
 
-/** عرض إشعار سريع أعلى الشاشة */
 let toastTimer;
 function showToast(message) {
   const el = $('#toast');
@@ -57,31 +58,97 @@ function showToast(message) {
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
-/** حفظ وإعادة رسم الواجهة الحالية */
+/** حفظ الحالة مشفّرة بالكامل باستخدام AES-256-GCM */
+let saveChain = Promise.resolve();
+function persistVault() {
+  if (!sessionKey) return;
+  const snapshot = structuredClone(state);
+  saveChain = saveChain
+    .then(() => saveEncryptedVault(snapshot, sessionKey))
+    .catch((err) => {
+      console.error('فشل حفظ الخزنة المشفّرة:', err);
+      showToast('تعذر حفظ البيانات المشفّرة');
+    });
+}
+
 function commit() {
-  saveState(state);
+  persistVault();
   renderAll();
 }
 
-/* ==========================================================================
-   المظهر (Light / Dark / Auto)
-   ========================================================================== */
 function applyTheme() {
-  document.documentElement.setAttribute('data-theme', state.settings.theme || 'auto');
+  document.documentElement.setAttribute('data-theme', state.settings.theme || 'dark');
+}
+
+/* ==========================================================================
+   شاشة إنشاء الحساب وتسجيل الدخول (Auth Gate)
+   ========================================================================== */
+function setAuthError(msg) {
+  const el = $('#authError');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+  } else {
+    el.style.display = 'block';
+    el.textContent = msg;
+  }
+}
+
+function showAuthScreen() {
+  $('#appShell').style.display = 'none';
+  $('#authScreen').style.display = 'flex';
+  setAuthError('');
+
+  const meta = getAccountMeta();
+  if (!meta) {
+    $('#authTitle').textContent = 'مرحباً بيك في Gemy';
+    $('#authSubtitle').textContent = 'أنشئ حسابك الشخصي المشفّر — يبدأ فاضي تماماً وبياناتك على موبايلك وحدك.';
+    $('#signupForm').style.display = 'block';
+    $('#loginForm').style.display = 'none';
+  } else {
+    $('#authTitle').textContent = `أهلاً بيك يا ${meta.displayName}`;
+    $('#authSubtitle').textContent = 'حسابك محمي ومشفّر بـ AES-256 — افتحه بكلمة المرور أو الـ PIN.';
+    $('#loginUserPill').textContent = `@${meta.username}`;
+    $('#signupForm').style.display = 'none';
+    $('#loginForm').style.display = 'block';
+    $('#liPass').value = '';
+    setTimeout(() => $('#liPass')?.focus(), 100);
+  }
+}
+
+function enterApp({ account, cryptoKey, state: loadedState }) {
+  currentAccount = account;
+  sessionKey = cryptoKey;
+  state = normalizeState(loadedState);
+  $('#authScreen').style.display = 'none';
+  $('#appShell').style.display = 'flex';
+  renderAll();
+  runInterestComparison();
+  runInstallmentCalc();
+  runUtilCalc();
+}
+
+function lockApp() {
+  sessionKey = null;
+  state = createEmptyState();
+  closeSheet();
+  showAuthScreen();
+  showToast('تم قفل التطبيق وحماية بياناتك');
 }
 
 /* ==========================================================================
    إدارة التبويبات السفلية
    ========================================================================== */
 const HEADER_META = {
-  home: { title: 'كارتك', sub: 'ملخصك المالي الشخصي' },
+  home: { title: 'Gemy', sub: 'ملخصك المالي الشخصي' },
   cards: { title: 'كروت الائتمان', sub: 'المواعيد والفوائد والأقساط' },
   calc: { title: 'الحاسبة الذكية', sub: 'احسب الفائدة والتقسيط والـ i-Score' },
   advisor: { title: 'الأولويات', sub: 'تحليل الصرف من Money Manager' },
-  settings: { title: 'الإعدادات', sub: 'النسخ الاحتياطي وتسطيب الآيفون' },
+  settings: { title: 'حسابي', sub: 'الأمان والنسخ المشفّرة والإعدادات' },
 };
 
 function switchTab(tab) {
@@ -90,7 +157,8 @@ function switchTab(tab) {
   $$('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   const meta = HEADER_META[tab] || HEADER_META.home;
   $('#headerTitle').textContent = meta.title;
-  $('#headerSubtitle').textContent = meta.sub;
+  $('#headerSubtitle').textContent =
+    tab === 'home' && currentAccount ? `أهلاً، ${currentAccount.displayName}` : meta.sub;
   window.scrollTo({ top: 0, behavior: 'instant' });
   renderAll();
 }
@@ -120,10 +188,15 @@ function renderCardVisual(card, fullWidth = false) {
       : m.nextDue.daysLeft === 1
       ? 'السداد بكرة'
       : `سداد بعد ${m.nextDue.daysLeft} يوم`;
-  const pillClass = m.statementBalance > 0 && m.nextDue.daysLeft <= 3 ? 'urgent' : m.statementBalance > 0 && m.nextDue.daysLeft <= 7 ? 'soon' : '';
+  const pillClass =
+    m.statementBalance > 0 && m.nextDue.daysLeft <= 3
+      ? 'urgent'
+      : m.statementBalance > 0 && m.nextDue.daysLeft <= 7
+      ? 'soon'
+      : '';
 
   return `
-    <div class="cc-visual cc-theme-${esc(card.theme || 'emerald')} ${fullWidth ? 'full' : ''}" data-card-id="${esc(card.id)}">
+    <div class="cc-visual cc-theme-${esc(card.theme || 'burgundy')} ${fullWidth ? 'full' : ''}" data-card-id="${esc(card.id)}">
       <div class="cc-top">
         <div>
           <p class="cc-bank">${esc(card.name)}</p>
@@ -144,9 +217,12 @@ function renderCardVisual(card, fullWidth = false) {
 }
 
 /* ==========================================================================
-   1. رسم الصفحة الرئيسية (Home)
+   1. الصفحة الرئيسية
    ========================================================================== */
 function renderHome() {
+  if (currentTab === 'home' && currentAccount) {
+    $('#headerSubtitle').textContent = `أهلاً، ${currentAccount.displayName}`;
+  }
   const cur = state.settings.currency;
   const cards = state.cards;
   const totalLimit = cards.reduce((s, c) => s + (Number(c.limit) || 0), 0);
@@ -155,7 +231,6 @@ function renderHome() {
   const totalStatement = cards.reduce((s, c) => s + (Number(c.statementBalance) || 0), 0);
   const utilPct = totalLimit > 0 ? Math.min(100, (totalBalance / totalLimit) * 100) : 0;
   const utilClass = utilPct > 60 ? 'danger' : utilPct > 30 ? 'warn' : '';
-
   const analysis = analyzeSpendingAndPriorities(state);
 
   $('#homeHero').innerHTML = `
@@ -192,7 +267,6 @@ function renderHome() {
     </div>
   `;
 
-  // التنبيهات الذكية
   const alerts = [];
   cards.forEach((card) => {
     const m = getCardMetrics(card);
@@ -215,10 +289,10 @@ function renderHome() {
   if (!alerts.length) {
     alerts.push({
       type: 'ok',
-      title: cards.length ? 'كل كروتك في الأمان' : 'أضف أول كارت لبدء المتابعة',
+      title: cards.length ? 'كل كروتك في الأمان' : 'حسابك جاهز وفاضي تماماً',
       desc: cards.length
         ? 'مفيش مواعيد سداد متأخرة أو نسب استهلاك مرتفعة حالياً.'
-        : 'اضغط زر (+) في الأعلى عشان تضيف بيانات الكريديت كارد بتاعتك.',
+        : 'اضغط زر (+) في الأعلى عشان تضيف أول كريديت كارد وتبدأ المتابعة.',
     });
   }
 
@@ -236,11 +310,10 @@ function renderHome() {
     )
     .join('');
 
-  // شريط الكروت الأفقي
   if (cards.length === 0) {
     $('#homeCardsScroller').innerHTML = `
       <div class="panel" style="width:100%; text-align:center;">
-        <p style="margin:0 0 10px; color:var(--ink-muted);">لسه مأضفتش كروت ائتمان</p>
+        <p style="margin:0 0 10px; color:var(--ink-muted);">مفيش كروت مضافة لسه</p>
         <button class="btn btn-primary btn-sm" id="emptyAddCardBtn">+ أضف أول كارت</button>
       </div>`;
     $('#emptyAddCardBtn')?.addEventListener('click', () => openCardSheet());
@@ -251,30 +324,27 @@ function renderHome() {
     });
   }
 
-  // آخر حركات الكروت
   const logs = [...(state.cardLogs || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
-  if (!logs.length) {
-    $('#homeRecentActivity').innerHTML = `<div class="empty-state" style="padding:14px;"><p style="margin:0;">لا توجد حركات مسجلة بعد</p></div>`;
-  } else {
-    $('#homeRecentActivity').innerHTML = logs
-      .map((l) => {
-        const card = state.cards.find((c) => c.id === l.cardId);
-        const isPay = l.type === 'payment';
-        return `
-          <div class="tx-row">
-            <div class="tx-info">
-              <div class="tx-title">${esc(l.note || (isPay ? 'سداد كارت' : 'عملية شراء'))}</div>
-              <div class="tx-meta">${esc(card ? card.name : 'كارت محذوف')} • ${esc(l.date || '')}</div>
-            </div>
-            <div class="tx-amount ${isPay ? 'income' : 'expense'} num">${isPay ? '+' : '−'}${esc(formatMoney(l.amount, cur))}</div>
-          </div>`;
-      })
-      .join('');
-  }
+  $('#homeRecentActivity').innerHTML = logs.length
+    ? logs
+        .map((l) => {
+          const card = state.cards.find((c) => c.id === l.cardId);
+          const isPay = l.type === 'payment';
+          return `
+            <div class="tx-row">
+              <div class="tx-info">
+                <div class="tx-title">${esc(l.note || (isPay ? 'سداد كارت' : 'عملية شراء'))}</div>
+                <div class="tx-meta">${esc(card ? card.name : 'كارت')} • ${esc(l.date || '')}</div>
+              </div>
+              <div class="tx-amount ${isPay ? 'income' : 'expense'} num">${isPay ? '+' : '−'}${esc(formatMoney(l.amount, cur))}</div>
+            </div>`;
+        })
+        .join('')
+    : `<div class="empty-state" style="padding:14px;"><p style="margin:0;">لا توجد حركات مسجلة بعد</p></div>`;
 }
 
 /* ==========================================================================
-   2. رسم صفحة الكروت (Cards)
+   2. صفحة الكروت
    ========================================================================== */
 function renderCards() {
   const cur = state.settings.currency;
@@ -283,7 +353,7 @@ function renderCards() {
     container.innerHTML = `
       <div class="panel empty-state">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="5" width="20" height="14" rx="2.5"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-        <p>مفيش كروت مضافة حالياً. أضف كارتك عشان نحسبلك المواعيد والفوائد بدقة.</p>
+        <p>حسابك فاضي — أضف كارتك عشان نحسبلك المواعيد والفوائد والأقساط تلقائياً.</p>
         <button class="btn btn-primary" id="cardsEmptyAdd">+ إضافة كارت جديد</button>
       </div>`;
     $('#cardsEmptyAdd')?.addEventListener('click', () => openCardSheet());
@@ -363,7 +433,7 @@ function renderCards() {
       else if (act === 'add-inst') openInstallmentSheet(card.id);
       else if (act === 'ics') {
         exportCardsToCalendar([card], cur);
-        showToast('تم تحميل تنبيه التقويم (.ics) — افتحه لإضافته للآيفون');
+        showToast('تم تحميل تنبيه التقويم (.ics)');
       } else if (act === 'del-inst') {
         card.installments = (card.installments || []).filter((i) => i.id !== btn.dataset.inst);
         commit();
@@ -374,7 +444,7 @@ function renderCards() {
 }
 
 /* ==========================================================================
-   3. رسم الحاسبة المالية (Calculator)
+   3. الحاسبة
    ========================================================================== */
 function updateCalcDisplay() {
   $('#calcDisplay').textContent = calcExpr;
@@ -439,21 +509,13 @@ function populateInterestCardPicker() {
 }
 
 function renderPayoffChart(minCurve, customCurve) {
-  const w = 320;
-  const h = 135;
-  const pad = 16;
+  const w = 320, h = 135, pad = 16;
   const maxMonths = Math.max(minCurve.length, customCurve ? customCurve.length : 0, 2);
   const maxBal = Math.max(...minCurve, ...(customCurve || [0]), 1);
-
   const toPoints = (curve) =>
     curve
-      .map((val, i) => {
-        const x = pad + (i / (maxMonths - 1)) * (w - pad * 2);
-        const y = h - pad - (val / maxBal) * (h - pad * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
+      .map((val, i) => `${(pad + (i / (maxMonths - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - (val / maxBal) * (h - pad * 2)).toFixed(1)}`)
       .join(' ');
-
   return `
     <div class="chart-box">
       <div class="chart-legend">
@@ -465,169 +527,107 @@ function renderPayoffChart(minCurve, customCurve) {
         <polyline fill="none" stroke="var(--danger)" stroke-width="2.2" stroke-dasharray="5 4" points="${toPoints(minCurve)}"/>
         ${customCurve ? `<polyline fill="none" stroke="var(--ok)" stroke-width="2.6" points="${toPoints(customCurve)}"/>` : ''}
       </svg>
-      <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--ink-muted); margin-top:2px;">
-        <span>الآن</span>
-        <span>${maxMonths - 1} شهر</span>
-      </div>
     </div>
   `;
 }
 
 function runInterestComparison() {
-  const cur = state.settings.currency;
   const balance = Number($('#intBalance').value) || 0;
+  if (balance <= 0) {
+    $('#interestResult').innerHTML = '';
+    return;
+  }
+  const cur = state.settings.currency;
   const monthlyRatePct = Number($('#intMonthlyRate').value) || 0;
   const minPct = Number($('#intMinPct').value) || 5;
   const fixedPayment = Number($('#intCustomPay').value) || 0;
-
   const sim = simulatePayoff({ balance, monthlyRatePct, minPct, fixedPayment });
-  const minP = sim.minimumPlan;
-  const cusP = sim.customPlan;
+  const minP = sim.minimumPlan, cusP = sim.customPlan;
 
   const customBlock =
     cusP && cusP.growsForever
-      ? `<div class="alert-item danger" style="margin-top:10px;"><span class="alert-dot"></span><div class="alert-body"><p class="alert-title">الدفعة أقل من الفائدة الشهرية!</p><p class="alert-desc">لو دفعت المبلغ ده الدين مش هيخلص أبداً. زوّد الدفعة فوق ${formatMoney(balance * (monthlyRatePct / 100) + 100, cur)}.</p></div></div>`
+      ? `<div class="alert-item danger" style="margin-top:10px;"><span class="alert-dot"></span><div class="alert-body"><p class="alert-title">الدفعة أقل من الفائدة الشهرية!</p><p class="alert-desc">زوّد الدفعة فوق ${formatMoney(balance * (monthlyRatePct / 100) + 100, cur)}.</p></div></div>`
       : cusP
       ? `
         <div class="result-banner">
-          <div style="font-size:13px; font-weight:700; color:var(--primary);">
-            لو دفعت <span class="num">${esc(formatMoney(fixedPayment, cur))}</span> شهرياً:
-          </div>
-          <div class="result-grid">
-            <div class="result-metric">
-              <span class="result-metric-label">مدة السداد</span>
-              <span class="result-metric-val ok">${cusP.months} شهر</span>
-            </div>
-            <div class="result-metric">
-              <span class="result-metric-label">إجمالي الفوائد</span>
-              <span class="result-metric-val num">${esc(formatMoney(cusP.totalInterest, cur))}</span>
-            </div>
-            <div class="result-metric">
-              <span class="result-metric-label">هتوفر فوائد</span>
-              <span class="result-metric-val ok num">${esc(formatMoney(sim.interestSaved, cur))}</span>
-            </div>
-            <div class="result-metric">
-              <span class="result-metric-label">الحد الأدنى فقط</span>
-              <span class="result-metric-val danger">${Number.isFinite(minP.months) ? `${minP.months} شهر` : '+120 شهر'}</span>
-            </div>
+          <div class="result-grid" style="margin-top:0;">
+            <div class="result-metric"><span class="result-metric-label">مدة السداد</span><span class="result-metric-val ok">${cusP.months} شهر</span></div>
+            <div class="result-metric"><span class="result-metric-label">إجمالي الفوائد</span><span class="result-metric-val num">${esc(formatMoney(cusP.totalInterest, cur))}</span></div>
+            <div class="result-metric"><span class="result-metric-label">هتوفر فوائد</span><span class="result-metric-val ok num">${esc(formatMoney(sim.interestSaved, cur))}</span></div>
+            <div class="result-metric"><span class="result-metric-label">الحد الأدنى فقط</span><span class="result-metric-val danger">${Number.isFinite(minP.months) ? `${minP.months} شهر` : '+120 شهر'}</span></div>
           </div>
         </div>
         ${renderPayoffChart(minP.curve, cusP.curve)}
       `
       : '';
 
-  $('#interestResult').innerHTML = `
-    ${customBlock}
-    <div style="margin-top:10px; font-size:12.5px; color:var(--ink-secondary); line-height:1.6;">
-      • فخ الحد الأدنى فقط: هتفضل تسدد <strong>${minP.growsForever ? 'أكثر من 10 سنوات' : `${minP.months} شهر`}</strong> وهتدفع فوائد إضافية <strong style="color:var(--danger);" class="num">${Number.isFinite(minP.totalInterest) ? esc(formatMoney(minP.totalInterest, cur)) : 'هائلة'}</strong>.
-      <br>• السداد الكامل قبل ميعاد الاستحقاق: <strong style="color:var(--ok);">0 فائدة!</strong>
-    </div>
-  `;
+  $('#interestResult').innerHTML = `${customBlock}
+    <div style="margin-top:10px; font-size:12.5px; color:var(--ink-secondary);">
+      • فخ الحد الأدنى: <strong>${minP.growsForever ? '+10 سنوات' : `${minP.months} شهر`}</strong> — فوائد <strong style="color:var(--danger);" class="num">${Number.isFinite(minP.totalInterest) ? esc(formatMoney(minP.totalInterest, cur)) : 'هائلة'}</strong>.
+    </div>`;
 }
 
 function runInstallmentCalc() {
+  const price = Number($('#instPrice').value) || 0;
+  if (price <= 0) {
+    $('#installmentResult').innerHTML = '';
+    return;
+  }
   const cur = state.settings.currency;
   const r = calculateInstallment({
-    cashPrice: $('#instPrice').value,
+    cashPrice: price,
     months: $('#instMonths').value,
     monthlyFlatRatePct: $('#instRate').value,
     adminFeePct: $('#instFee').value,
   });
-
-  const verdict =
-    r.extraOverCash === 0
-      ? 'صفقة ممتازة! تقسيط بدون فوائد أو رسوم — استفيد بالسيولة الكاش.'
-      : r.effectiveAnnualPct > 35
-      ? `الفائدة الفعلية السنوية مرتفعة (${r.effectiveAnnualPct}%). لو تقدر تشتري كاش أو تدفع مقدم أكبر هتوفر كتير.`
-      : `الفائدة الفعلية السنوية ${r.effectiveAnnualPct}% — قارنها بعائد مدخراتك قبل ما تقرر.`;
-
   $('#installmentResult').innerHTML = `
     <div class="result-banner">
       <div class="result-grid" style="margin-top:0;">
-        <div class="result-metric">
-          <span class="result-metric-label">القسط الشهري</span>
-          <span class="result-metric-val ok num">${esc(formatMoney(r.monthlyPayment, cur))}</span>
-        </div>
-        <div class="result-metric">
-          <span class="result-metric-label">إجمالي المدفوع</span>
-          <span class="result-metric-val num">${esc(formatMoney(r.totalPaid, cur))}</span>
-        </div>
-        <div class="result-metric">
-          <span class="result-metric-label">الفرق عن الكاش</span>
-          <span class="result-metric-val gold num">+${esc(formatMoney(r.extraOverCash, cur))} (${r.extraPct.toFixed(1)}%)</span>
-        </div>
-        <div class="result-metric">
-          <span class="result-metric-label">الفائدة الفعلية (APR)</span>
-          <span class="result-metric-val ${r.effectiveAnnualPct > 35 ? 'danger' : ''} num">${r.effectiveAnnualPct}%</span>
-        </div>
+        <div class="result-metric"><span class="result-metric-label">القسط الشهري</span><span class="result-metric-val ok num">${esc(formatMoney(r.monthlyPayment, cur))}</span></div>
+        <div class="result-metric"><span class="result-metric-label">إجمالي المدفوع</span><span class="result-metric-val num">${esc(formatMoney(r.totalPaid, cur))}</span></div>
+        <div class="result-metric"><span class="result-metric-label">الفرق عن الكاش</span><span class="result-metric-val gold num">+${esc(formatMoney(r.extraOverCash, cur))}</span></div>
+        <div class="result-metric"><span class="result-metric-label">الفائدة الفعلية APR</span><span class="result-metric-val num">${r.effectiveAnnualPct}%</span></div>
       </div>
-      <p style="margin:10px 0 0; font-size:12.5px; color:var(--ink-secondary);">${esc(verdict)}</p>
-    </div>
-  `;
+    </div>`;
 }
 
 function runUtilCalc() {
+  const limit = Number($('#utilLimit').value) || 0;
+  if (limit <= 0) {
+    $('#utilResult').innerHTML = '';
+    return;
+  }
   const cur = state.settings.currency;
-  const u = calculateUtilizationAdvice($('#utilLimit').value, $('#utilBalance').value);
+  const u = calculateUtilizationAdvice(limit, $('#utilBalance').value);
   const badgeClass = u.level === 'danger' ? 'badge-danger' : u.level === 'warn' ? 'badge-warn' : 'badge-ok';
-
   $('#utilResult').innerHTML = `
     <div class="result-banner">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong style="font-size:15px;">نسبة الاستهلاك: <span class="num">${u.utilizationPct}%</span></strong>
+        <strong style="font-size:14.5px;">الاستهلاك: <span class="num">${u.utilizationPct}%</span></strong>
         <span class="badge ${badgeClass}">${esc(u.status)}</span>
       </div>
-      <p style="margin:6px 0 10px; font-size:12.5px; color:var(--ink-secondary);">${esc(u.tip)}</p>
+      <p style="margin:6px 0 8px; font-size:12.5px; color:var(--ink-secondary);">${esc(u.tip)}</p>
       <div class="result-grid" style="margin-top:0;">
-        <div class="result-metric">
-          <span class="result-metric-label">عشان تنزل تحت 30%</span>
-          <span class="result-metric-val ok num">${u.payToReach30 > 0 ? `ادفع ${esc(formatMoney(u.payToReach30, cur))}` : 'أنت تمام ✓'}</span>
-        </div>
-        <div class="result-metric">
-          <span class="result-metric-label">عشان توصل للأفضل (10%)</span>
-          <span class="result-metric-val gold num">${u.payToReach10 > 0 ? `ادفع ${esc(formatMoney(u.payToReach10, cur))}` : 'ممتاز ✓'}</span>
-        </div>
+        <div class="result-metric"><span class="result-metric-label">تحت 30%</span><span class="result-metric-val ok num">${u.payToReach30 > 0 ? `ادفع ${esc(formatMoney(u.payToReach30, cur))}` : 'تمام ✓'}</span></div>
+        <div class="result-metric"><span class="result-metric-label">تحت 10%</span><span class="result-metric-val gold num">${u.payToReach10 > 0 ? `ادفع ${esc(formatMoney(u.payToReach10, cur))}` : 'ممتاز ✓'}</span></div>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 /* ==========================================================================
-   4. رسم صفحة الأولويات و Money Manager (Advisor)
+   4. الأولويات و Money Manager
    ========================================================================== */
-function renderAdvisor() {
+function renderAdvisorResults() {
   const cur = state.settings.currency;
   const a = analyzeSpendingAndPriorities(state);
-
-  $('#mmCountBadge').textContent = `${state.mmTransactions.length} حركة`;
-  $('#advIncome').value = state.settings.monthlyIncome || '';
-  $('#advEssentials').value = state.settings.fixedEssentials || '';
-
-  $$('[data-strategy]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.strategy === state.settings.strategy);
-  });
-
   $('#advisorSummary').innerHTML = `
     <div class="result-grid" style="margin-top:0;">
-      <div class="result-metric">
-        <span class="result-metric-label">صافي الصرف الحر الآمن</span>
-        <span class="result-metric-val ok num">${esc(formatMoney(a.safeToSpend, cur))}</span>
-      </div>
-      <div class="result-metric">
-        <span class="result-metric-label">إجمالي الكشف القريب</span>
-        <span class="result-metric-val danger num">${esc(formatMoney(a.totalStatementDue, cur))}</span>
-      </div>
-      <div class="result-metric">
-        <span class="result-metric-label">الضروريات (Money Manager)</span>
-        <span class="result-metric-val num">${a.needPct.toFixed(0)}%</span>
-      </div>
-      <div class="result-metric">
-        <span class="result-metric-label">الكماليات والرفاهية</span>
-        <span class="result-metric-val gold num">${a.wantPct.toFixed(0)}%</span>
-      </div>
+      <div class="result-metric"><span class="result-metric-label">صافي الصرف الحر الآمن</span><span class="result-metric-val ok num">${esc(formatMoney(a.safeToSpend, cur))}</span></div>
+      <div class="result-metric"><span class="result-metric-label">إجمالي الكشف القريب</span><span class="result-metric-val danger num">${esc(formatMoney(a.totalStatementDue, cur))}</span></div>
+      <div class="result-metric"><span class="result-metric-label">الضروريات</span><span class="result-metric-val num">${a.needPct.toFixed(0)}%</span></div>
+      <div class="result-metric"><span class="result-metric-label">الكماليات</span><span class="result-metric-val gold num">${a.wantPct.toFixed(0)}%</span></div>
     </div>
   `;
-
   $('#advisorPriorities').innerHTML = `
     <div class="section-head"><h2 class="section-title">ترتيب الأولويات الآن</h2></div>
     ${a.priorities
@@ -644,26 +644,30 @@ function renderAdvisor() {
       )
       .join('')}
   `;
+  $('#advisorCategories').innerHTML = a.categories.length
+    ? a.categories
+        .slice(0, 8)
+        .map((c) => {
+          const cls = c.pctOfExpense >= 28 ? 'high' : c.kind === 'want' ? 'want' : '';
+          return `
+            <div class="cat-row">
+              <div class="cat-top">
+                <span class="cat-name">${esc(c.name)} ${c.kind === 'want' ? '<span class="badge badge-gold">كماليات</span>' : c.kind === 'need' ? '<span class="badge badge-ok">ضروري</span>' : ''}</span>
+                <span class="num"><strong>${esc(formatMoney(c.amount, cur))}</strong> <small style="color:var(--ink-muted);">(${c.pctOfExpense.toFixed(0)}%)</small></span>
+              </div>
+              <div class="cat-bar"><div class="cat-bar-fill ${cls}" style="width:${Math.min(100, c.pctOfExpense).toFixed(1)}%;"></div></div>
+            </div>`;
+        })
+        .join('')
+    : `<div class="empty-state" style="padding:14px;"><p style="margin:0;">ارفع ملف Money Manager ليظهر تحليل مصاريفك هنا</p></div>`;
+}
 
-  if (!a.categories.length) {
-    $('#advisorCategories').innerHTML = `<div class="empty-state" style="padding:14px;"><p style="margin:0;">استورد ملف Money Manager أو اضغط "جرّب ببيانات تجريبية"</p></div>`;
-  } else {
-    $('#advisorCategories').innerHTML = a.categories
-      .slice(0, 8)
-      .map((c) => {
-        const cls = c.pctOfExpense >= 28 ? 'high' : c.kind === 'want' ? 'want' : '';
-        return `
-          <div class="cat-row">
-            <div class="cat-top">
-              <span class="cat-name">${esc(c.name)} ${c.kind === 'want' ? '<span class="badge badge-gold">كماليات</span>' : c.kind === 'need' ? '<span class="badge badge-ok">ضروري</span>' : ''}</span>
-              <span class="num"><strong>${esc(formatMoney(c.amount, cur))}</strong> <small style="color:var(--ink-muted);">(${c.pctOfExpense.toFixed(0)}%)</small></span>
-            </div>
-            <div class="cat-bar"><div class="cat-bar-fill ${cls}" style="width:${Math.min(100, c.pctOfExpense).toFixed(1)}%;"></div></div>
-          </div>`;
-      })
-      .join('');
-  }
-
+function renderAdvisor() {
+  $('#mmCountBadge').textContent = `${state.mmTransactions.length} حركة`;
+  $('#advIncome').value = state.settings.monthlyIncome || '';
+  $('#advEssentials').value = state.settings.fixedEssentials || '';
+  $$('[data-strategy]').forEach((b) => b.classList.toggle('active', b.dataset.strategy === state.settings.strategy));
+  renderAdvisorResults();
   renderTransactionsList();
 }
 
@@ -671,43 +675,36 @@ function renderTransactionsList() {
   const cur = state.settings.currency;
   const q = ($('#txSearchInput')?.value || '').trim().toLowerCase();
   const filtered = state.mmTransactions
-    .filter((tx) => {
-      if (!q) return true;
-      return `${tx.category} ${tx.note} ${tx.account}`.toLowerCase().includes(q);
-    })
+    .filter((tx) => (!q ? true : `${tx.category} ${tx.note} ${tx.account}`.toLowerCase().includes(q)))
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-    .slice(0, 30);
+    .slice(0, 40);
 
-  if (!filtered.length) {
-    $('#mmTransactionsList').innerHTML = `<div class="empty-state" style="padding:12px;"><p style="margin:0;">لا توجد معاملات مطابقة</p></div>`;
-    return;
-  }
-
-  $('#mmTransactionsList').innerHTML = filtered
-    .map(
-      (tx) => `
-      <div class="tx-row">
-        <div class="tx-info">
-          <div class="tx-title">${esc(tx.note || tx.category)}</div>
-          <div class="tx-meta">${esc(tx.category)} • ${esc(tx.account)} • ${esc(tx.date)}</div>
-        </div>
-        <div class="tx-amount ${tx.type} num">${tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '−'}${esc(formatMoney(tx.amount, cur))}</div>
-      </div>`
-    )
-    .join('');
+  $('#mmTransactionsList').innerHTML = filtered.length
+    ? filtered
+        .map(
+          (tx) => `
+          <div class="tx-row">
+            <div class="tx-info">
+              <div class="tx-title">${esc(tx.note || tx.category)}</div>
+              <div class="tx-meta">${esc(tx.category)} • ${esc(tx.account)} • ${esc(tx.date)}</div>
+            </div>
+            <div class="tx-amount ${tx.type} num">${tx.type === 'income' ? '+' : tx.type === 'transfer' ? '⇄ ' : '−'}${esc(formatMoney(tx.amount, cur))}</div>
+          </div>`
+        )
+        .join('')
+    : `<div class="empty-state" style="padding:12px;"><p style="margin:0;">لا توجد معاملات مستوردة بعد</p></div>`;
 }
 
 /* ==========================================================================
-   5. رسم صفحة الإعدادات
+   5. حسابي والإعدادات
    ========================================================================== */
 function renderSettings() {
+  $('#accountDisplayName').textContent = currentAccount ? currentAccount.displayName : '—';
+  $('#accountUsername').textContent = currentAccount ? `@${currentAccount.username}` : '—';
   $('#currencySelect').value = state.settings.currency || 'EGP';
-  $('#themeSelect').value = state.settings.theme || 'auto';
+  $('#themeSelect').value = state.settings.theme || 'dark';
 }
 
-/* ==========================================================================
-   إعادة رسم شاملة ذكية
-   ========================================================================== */
 function renderAll() {
   applyTheme();
   renderHome();
@@ -718,96 +715,52 @@ function renderAll() {
 }
 
 /* ==========================================================================
-   نوافذ الإدخال (Bottom Sheet Forms)
+   النوافذ المنبثقة (Bottom Sheets)
    ========================================================================== */
 function openCardSheet(card = null) {
   const isEdit = Boolean(card);
   const c = card || {
-    name: '',
-    bank: '',
-    last4: '',
-    theme: 'emerald',
-    limit: 30000,
-    balance: 0,
-    statementBalance: 0,
-    statementDay: 25,
-    dueDay: 15,
-    graceDays: 55,
-    monthlyInterest: 3.2,
-    minPaymentPct: 5,
-    lateFee: 150,
+    name: '', last4: '', theme: 'burgundy', limit: '', balance: 0, statementBalance: 0,
+    statementDay: 25, dueDay: 15, graceDays: 55, monthlyInterest: 3.2, minPaymentPct: 5,
   };
-
   const themes = [
-    { id: 'emerald', bg: '#0e3b2e' },
-    { id: 'charcoal', bg: '#222725' },
+    { id: 'burgundy', bg: '#73182a' },
+    { id: 'charcoal', bg: '#1e1f22' },
     { id: 'navy', bg: '#163557' },
-    { id: 'burgundy', bg: '#62202d' },
+    { id: 'emerald', bg: '#0e3b2e' },
     { id: 'bronze', bg: '#6f5027' },
   ];
 
   openSheet(`
     <div class="sheet-header">
       <h3 class="sheet-title">${isEdit ? 'تعديل بيانات الكارت' : 'إضافة كريديت كارد جديد'}</h3>
-      <button class="icon-btn" id="sheetCloseBtn" aria-label="إغلاق">✕</button>
+      <button class="icon-btn" id="sheetCloseBtn">✕</button>
     </div>
     <form id="cardForm">
       <div class="field-row">
-        <div class="field">
-          <label>اسم الكارت / البنك</label>
-          <input class="input" name="name" required placeholder="مثلاً CIB Titanium" value="${esc(c.name)}" />
-        </div>
-        <div class="field">
-          <label>آخر 4 أرقام</label>
-          <input class="input num" name="last4" maxlength="4" inputmode="numeric" placeholder="4821" value="${esc(c.last4)}" />
-        </div>
+        <div class="field"><label>اسم الكارت / البنك</label><input class="input" name="name" required placeholder="مثلاً CIB Titanium" value="${esc(c.name)}" /></div>
+        <div class="field"><label>آخر 4 أرقام</label><input class="input num" name="last4" maxlength="4" inputmode="numeric" placeholder="4821" value="${esc(c.last4)}" /></div>
       </div>
       <div class="field">
         <label>لون الكارت</label>
-        <div class="swatch-row">
-          ${themes.map((t) => `<button type="button" class="swatch ${c.theme === t.id ? 'active' : ''}" data-theme-pick="${t.id}" style="background:${t.bg};"></button>`).join('')}
-        </div>
+        <div class="swatch-row">${themes.map((t) => `<button type="button" class="swatch ${c.theme === t.id ? 'active' : ''}" data-theme-pick="${t.id}" style="background:${t.bg};"></button>`).join('')}</div>
         <input type="hidden" name="theme" value="${esc(c.theme)}" />
       </div>
       <div class="field-row">
-        <div class="field">
-          <label>الحد الائتماني (Limit)</label>
-          <input class="input num" name="limit" type="number" inputmode="decimal" required min="1" value="${c.limit}" />
-        </div>
-        <div class="field">
-          <label>إجمالي الرصيد المستخدم</label>
-          <input class="input num" name="balance" type="number" inputmode="decimal" min="0" value="${c.balance}" />
-        </div>
+        <div class="field"><label>الحد الائتماني</label><input class="input num" name="limit" type="number" inputmode="decimal" required min="1" placeholder="مثلاً 30000" value="${esc(c.limit)}" /></div>
+        <div class="field"><label>إجمالي الرصيد المستخدم</label><input class="input num" name="balance" type="number" inputmode="decimal" min="0" value="${c.balance}" /></div>
       </div>
       <div class="field-row">
-        <div class="field">
-          <label>مبلغ الكشف المستحق</label>
-          <input class="input num" name="statementBalance" type="number" inputmode="decimal" min="0" value="${c.statementBalance}" />
-        </div>
-        <div class="field">
-          <label>فترة السماح (أيام)</label>
-          <input class="input num" name="graceDays" type="number" inputmode="numeric" value="${c.graceDays}" />
-        </div>
+        <div class="field"><label>مبلغ الكشف المستحق</label><input class="input num" name="statementBalance" type="number" inputmode="decimal" min="0" value="${c.statementBalance}" /></div>
+        <div class="field"><label>فترة السماح (أيام)</label><input class="input num" name="graceDays" type="number" inputmode="numeric" value="${c.graceDays}" /></div>
       </div>
       <div class="field-row">
-        <div class="field">
-          <label>يوم قفل الكشف</label>
-          <input class="input num" name="statementDay" type="number" min="1" max="31" value="${c.statementDay}" />
-        </div>
-        <div class="field">
-          <label>آخر يوم للسداد</label>
-          <input class="input num" name="dueDay" type="number" min="1" max="31" value="${c.dueDay}" />
-        </div>
+        <div class="field"><label>يوم قفل الكشف</label><input class="input num" name="statementDay" type="number" min="1" max="31" value="${c.statementDay}" /></div>
+        <div class="field"><label>آخر يوم للسداد</label><input class="input num" name="dueDay" type="number" min="1" max="31" value="${c.dueDay}" /></div>
       </div>
       <div class="field-row">
-        <div class="field">
-          <label>الفائدة الشهرية (%)</label>
-          <input class="input num" name="monthlyInterest" type="number" step="0.1" min="0" value="${c.monthlyInterest}" />
-        </div>
-        <div class="field">
-          <label>الحد الأدنى للسداد (%)</label>
-          <input class="input num" name="minPaymentPct" type="number" step="0.5" min="1" value="${c.minPaymentPct}" />
-        </div>
+        <div class="field"><label>الفائدة الشهرية (%)</label><input class="input num" name="monthlyInterest" type="number" step="0.1" min="0" value="${c.monthlyInterest}" /></div>
+        <div class="field"><label>الحد الأدنى للسداد (%)</label><input class="input num" name="minPaymentPct" type="number" step="0.5" min="1" value="${c.minPaymentPct}" /></div>
       </div>
       <div style="display:flex; gap:8px; margin-top:6px;">
         <button type="submit" class="btn btn-primary" style="flex:1;">${isEdit ? 'حفظ التعديلات' : 'إضافة الكارت'}</button>
@@ -815,16 +768,14 @@ function openCardSheet(card = null) {
       </div>
     </form>
   `);
-
-  $('#sheetCloseBtn').addEventListener('click', closeSheet);
+  $('#sheetCloseBtn').onclick = closeSheet;
   $$('[data-theme-pick]').forEach((sw) => {
-    sw.addEventListener('click', () => {
+    sw.onclick = () => {
       $$('[data-theme-pick]').forEach((x) => x.classList.remove('active'));
       sw.classList.add('active');
       $('#cardForm [name="theme"]').value = sw.dataset.themePick;
-    });
+    };
   });
-
   $('#deleteCardBtn')?.addEventListener('click', () => {
     if (confirm(`هل أنت متأكد من حذف كارت "${card.name}"؟`)) {
       state.cards = state.cards.filter((x) => x.id !== card.id);
@@ -833,8 +784,7 @@ function openCardSheet(card = null) {
       showToast('تم حذف الكارت');
     }
   });
-
-  $('#cardForm').addEventListener('submit', (e) => {
+  $('#cardForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const data = {
@@ -842,7 +792,7 @@ function openCardSheet(card = null) {
       name: String(fd.get('name')).trim(),
       bank: String(fd.get('name')).trim(),
       last4: String(fd.get('last4') || '').trim().slice(0, 4),
-      theme: String(fd.get('theme') || 'emerald'),
+      theme: String(fd.get('theme') || 'burgundy'),
       limit: Number(fd.get('limit')) || 0,
       balance: Number(fd.get('balance')) || 0,
       statementBalance: Number(fd.get('statementBalance')) || 0,
@@ -851,412 +801,338 @@ function openCardSheet(card = null) {
       dueDay: Math.min(31, Math.max(1, Number(fd.get('dueDay')) || 15)),
       monthlyInterest: Number(fd.get('monthlyInterest')) || 0,
       minPaymentPct: Number(fd.get('minPaymentPct')) || 5,
-      lateFee: isEdit ? card.lateFee || 150 : 150,
       installments: isEdit ? card.installments || [] : [],
     };
-    if (isEdit) {
-      state.cards = state.cards.map((x) => (x.id === card.id ? data : x));
-    } else {
-      state.cards.push(data);
-    }
+    state.cards = isEdit ? state.cards.map((x) => (x.id === card.id ? data : x)) : [...state.cards, data];
     closeSheet();
     commit();
-    showToast(isEdit ? 'تم تحديث بيانات الكارت' : 'تم إضافة الكارت بنجاح');
-  });
+    showToast(isEdit ? 'تم تحديث الكارت' : 'تم إضافة الكارت');
+  };
 }
 
 function openLogSheet(defaultCardId = '', defaultType = 'payment', presetAmount = '') {
   if (!state.cards.length) {
-    showToast('أضف كارت أولاً عشان تسجل عليه حركة');
-    openCardSheet();
-    return;
+    showToast('أضف أول كارت الأول');
+    return openCardSheet();
   }
   const isPay = defaultType === 'payment';
   const todayStr = new Date().toISOString().slice(0, 10);
-
   openSheet(`
     <div class="sheet-header">
       <h3 class="sheet-title">${isPay ? 'تسجيل سداد دفعة' : 'تسجيل مصروف على كارت'}</h3>
       <button class="icon-btn" id="sheetCloseBtn">✕</button>
     </div>
     <form id="logForm">
-      <div class="field">
-        <label>الكارت</label>
-        <select class="select" name="cardId" required>
-          ${state.cards.map((c) => `<option value="${esc(c.id)}" ${c.id === defaultCardId ? 'selected' : ''}>${esc(c.name)} (${esc(c.last4 || '****')})</option>`).join('')}
-        </select>
+      <div class="field"><label>الكارت</label><select class="select" name="cardId">${state.cards.map((c) => `<option value="${esc(c.id)}" ${c.id === defaultCardId ? 'selected' : ''}>${esc(c.name)} (${esc(c.last4 || '****')})</option>`).join('')}</select></div>
+      <div class="field-row">
+        <div class="field"><label>النوع</label><select class="select" name="type"><option value="payment" ${isPay ? 'selected' : ''}>سداد دفعة</option><option value="purchase" ${!isPay ? 'selected' : ''}>مصروف / شراء</option></select></div>
+        <div class="field"><label>المبلغ</label><input class="input num" name="amount" type="number" step="0.01" min="0.01" required value="${esc(presetAmount)}" placeholder="0" /></div>
       </div>
       <div class="field-row">
-        <div class="field">
-          <label>النوع</label>
-          <select class="select" name="type">
-            <option value="payment" ${isPay ? 'selected' : ''}>سداد دفعة</option>
-            <option value="purchase" ${!isPay ? 'selected' : ''}>مصروف / شراء</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>المبلغ</label>
-          <input class="input num" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(presetAmount)}" placeholder="0" />
-        </div>
-      </div>
-      <div class="field-row">
-        <div class="field">
-          <label>التاريخ</label>
-          <input class="input" name="date" type="date" value="${todayStr}" />
-        </div>
-        <div class="field">
-          <label>ملاحظة</label>
-          <input class="input" name="note" placeholder="${isPay ? 'مثلاً سداد عبر InstaPay' : 'مثلاً سوبر ماركت'}" />
-        </div>
+        <div class="field"><label>التاريخ</label><input class="input" name="date" type="date" value="${todayStr}" /></div>
+        <div class="field"><label>ملاحظة</label><input class="input" name="note" placeholder="${isPay ? 'مثلاً InstaPay' : 'مثلاً سوبر ماركت'}" /></div>
       </div>
       <button type="submit" class="btn btn-primary btn-block">حفظ الحركة</button>
     </form>
   `);
-
-  $('#sheetCloseBtn').addEventListener('click', closeSheet);
-  $('#logForm').addEventListener('submit', (e) => {
+  $('#sheetCloseBtn').onclick = closeSheet;
+  $('#logForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const cardId = String(fd.get('cardId'));
+    const card = state.cards.find((c) => c.id === fd.get('cardId'));
     const type = String(fd.get('type'));
     const amount = Number(fd.get('amount')) || 0;
-    const card = state.cards.find((c) => c.id === cardId);
     if (!card || amount <= 0) return;
-
     if (type === 'payment') {
       card.balance = Math.max(0, (Number(card.balance) || 0) - amount);
       card.statementBalance = Math.max(0, (Number(card.statementBalance) || 0) - amount);
     } else {
       card.balance = (Number(card.balance) || 0) + amount;
     }
-
     state.cardLogs.unshift({
-      id: makeId('log'),
-      cardId,
-      type,
-      amount,
+      id: makeId('log'), cardId: card.id, type, amount,
       date: String(fd.get('date') || todayStr),
       note: String(fd.get('note') || (type === 'payment' ? 'سداد دفعة' : 'مصروف كارت')).trim(),
     });
-
     closeSheet();
     commit();
-    showToast(type === 'payment' ? 'تم تسجيل السداد وتحديث الرصيد' : 'تم تسجيل المصروف وتحديث الرصيد');
-  });
+    showToast(type === 'payment' ? 'تم تسجيل السداد' : 'تم تسجيل المصروف');
+  };
 }
 
 function openInstallmentSheet(cardId) {
   openSheet(`
-    <div class="sheet-header">
-      <h3 class="sheet-title">إضافة قسط جديد للكارت</h3>
-      <button class="icon-btn" id="sheetCloseBtn">✕</button>
-    </div>
+    <div class="sheet-header"><h3 class="sheet-title">إضافة قسط جديد</h3><button class="icon-btn" id="sheetCloseBtn">✕</button></div>
     <form id="instForm">
-      <div class="field">
-        <label>وصف القسط</label>
-        <input class="input" name="title" required placeholder="مثلاً تكييف / موبايل" />
-      </div>
+      <div class="field"><label>وصف القسط</label><input class="input" name="title" required placeholder="مثلاً موبايل / جهاز" /></div>
       <div class="field-row">
-        <div class="field">
-          <label>القسط الشهري</label>
-          <input class="input num" name="monthly" type="number" inputmode="decimal" min="1" required placeholder="1500" />
-        </div>
-        <div class="field">
-          <label>الشهور المتبقية</label>
-          <input class="input num" name="remainingMonths" type="number" inputmode="numeric" min="1" max="60" required value="6" />
-        </div>
+        <div class="field"><label>القسط الشهري</label><input class="input num" name="monthly" type="number" min="1" required /></div>
+        <div class="field"><label>الشهور المتبقية</label><input class="input num" name="remainingMonths" type="number" min="1" max="60" value="6" required /></div>
       </div>
       <button type="submit" class="btn btn-primary btn-block">إضافة القسط</button>
     </form>
   `);
-  $('#sheetCloseBtn').addEventListener('click', closeSheet);
-  $('#instForm').addEventListener('submit', (e) => {
+  $('#sheetCloseBtn').onclick = closeSheet;
+  $('#instForm').onsubmit = (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const card = state.cards.find((c) => c.id === cardId);
     if (!card) return;
     card.installments = card.installments || [];
-    card.installments.push({
-      id: makeId('inst'),
-      title: String(fd.get('title')).trim(),
-      monthly: Number(fd.get('monthly')) || 0,
-      remainingMonths: Number(fd.get('remainingMonths')) || 1,
-    });
+    card.installments.push({ id: makeId('inst'), title: String(fd.get('title')).trim(), monthly: Number(fd.get('monthly')) || 0, remainingMonths: Number(fd.get('remainingMonths')) || 1 });
     closeSheet();
     commit();
     showToast('تم إضافة القسط');
-  });
+  };
 }
 
 function openPasteMmSheet() {
   openSheet(`
-    <div class="sheet-header">
-      <h3 class="sheet-title">لصق بيانات Money Manager</h3>
-      <button class="icon-btn" id="sheetCloseBtn">✕</button>
-    </div>
-    <p style="font-size:12.5px; color:var(--ink-secondary); margin-top:0;">
-      تقدر تنسخ صفوف من Excel أو Google Sheets أو ملف CSV/TSV وتلصقها هنا مباشرة.
-    </p>
-    <div class="field">
-      <textarea id="mmPasteArea" class="textarea" placeholder="Date,Account,Category,Note,Amount,Income/Expense&#10;2026-12-01,Cash,Food,غداء,250,Expense"></textarea>
-    </div>
+    <div class="sheet-header"><h3 class="sheet-title">لصق بيانات Money Manager</h3><button class="icon-btn" id="sheetCloseBtn">✕</button></div>
+    <div class="field"><textarea id="mmPasteArea" class="textarea" placeholder="Date,Account,Category,Note,Amount,Income/Expense"></textarea></div>
     <button class="btn btn-primary btn-block" id="mmPasteSubmitBtn">استيراد وتحليل الآن</button>
   `);
-  $('#sheetCloseBtn').addEventListener('click', closeSheet);
-  $('#mmPasteSubmitBtn').addEventListener('click', () => {
+  $('#sheetCloseBtn').onclick = closeSheet;
+  $('#mmPasteSubmitBtn').onclick = () => {
     try {
       const txs = parseMoneyManagerText($('#mmPasteArea').value);
       state.mmTransactions = txs;
       state.lastImportDate = new Date().toISOString();
       closeSheet();
       commit();
-      showToast(`تم استيراد ${txs.length} حركة وتحليل الأولويات!`);
+      showToast(`تم استيراد ${txs.length} حركة بنجاح`);
     } catch (err) {
       showToast(err.message || 'تعذر قراءة النص');
     }
-  });
+  };
+}
+
+function openChangePasswordSheet() {
+  openSheet(`
+    <div class="sheet-header"><h3 class="sheet-title">تغيير كلمة المرور / PIN</h3><button class="icon-btn" id="sheetCloseBtn">✕</button></div>
+    <form id="cpForm">
+      <div class="field"><label>كلمة المرور الحالية</label><input class="input" name="oldPass" type="password" required /></div>
+      <div class="field-row">
+        <div class="field"><label>كلمة المرور الجديدة</label><input class="input" name="newPass" type="password" minlength="4" required /></div>
+        <div class="field"><label>تأكيد الجديدة</label><input class="input" name="newPass2" type="password" minlength="4" required /></div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">تحديث وإعادة التشفير</button>
+    </form>
+  `);
+  $('#sheetCloseBtn').onclick = closeSheet;
+  $('#cpForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const oldPass = String(fd.get('oldPass'));
+    const newPass = String(fd.get('newPass'));
+    if (newPass !== String(fd.get('newPass2'))) return showToast('كلمة المرور الجديدة غير متطابقة');
+    try {
+      const res = await changeAccountPassword({ currentPassword: oldPass, newPassword: newPass, state });
+      currentAccount = res.account;
+      sessionKey = res.cryptoKey;
+      closeSheet();
+      showToast('تم تغيير كلمة المرور وإعادة تشفير بياناتك');
+    } catch (err) {
+      showToast(err.message || 'فشل تغيير كلمة المرور');
+    }
+  };
+}
+
+async function handleEncryptedRestoreFile(file, onSuccess) {
+  if (!file) return;
+  const rawText = await file.text();
+  openSheet(`
+    <div class="sheet-header"><h3 class="sheet-title">فك تشفير النسخة الاحتياطية</h3><button class="icon-btn" id="sheetCloseBtn">✕</button></div>
+    <form id="restoreForm">
+      <div class="field"><label>أدخل كلمة المرور الخاصة بهذه النسخة</label><input class="input" name="pass" type="password" required /></div>
+      <button type="submit" class="btn btn-primary btn-block">استرجاع الحساب والبيانات</button>
+    </form>
+  `);
+  $('#sheetCloseBtn').onclick = closeSheet;
+  $('#restoreForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const pass = String(new FormData(e.target).get('pass'));
+    try {
+      const res = await restoreEncryptedBackup(rawText, pass);
+      closeSheet();
+      onSuccess(res);
+      showToast('تم استرجاع حسابك المشفّر بنجاح');
+    } catch (err) {
+      showToast(err.message || 'كلمة المرور غير صحيحة أو الملف تالف');
+    }
+  };
 }
 
 /* ==========================================================================
-   ربط جميع الأحداث (Event Listeners)
+   ربط جميع الأحداث
    ========================================================================== */
 function bindEvents() {
-  // شريط التبويب السفلي + روابط داخلية
+  // إنشاء حساب جديد
+  $('#signupForm').onsubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const displayName = $('#suName').value.trim();
+    const username = $('#suUsername').value.trim();
+    const password = $('#suPass').value;
+    const password2 = $('#suPass2').value;
+    if (password !== password2) return setAuthError('كلمتا المرور غير متطابقتين');
+    try {
+      const res = await createAccount({ displayName, username, password, initialState: createEmptyState() });
+      enterApp(res);
+      showToast(`أهلاً بيك يا ${res.account.displayName} — حسابك اتعمل ومشفّر 100%`);
+    } catch (err) {
+      setAuthError(err.message || 'تعذر إنشاء الحساب');
+    }
+  };
+
+  // تسجيل الدخول / فتح القفل
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const res = await unlockAccount({ password: $('#liPass').value, fallbackState: createEmptyState() });
+      enterApp(res);
+    } catch (err) {
+      setAuthError(err.message || 'كلمة المرور غير صحيحة');
+    }
+  };
+
+  $('#authRestoreBtn').onclick = () => $('#authRestoreFileInput').click();
+  $('#authRestoreFileInput').onchange = (e) => {
+    handleEncryptedRestoreFile(e.target.files?.[0], (res) => enterApp(res));
+    e.target.value = '';
+  };
+
+  $('#authForgotResetBtn').onclick = () => {
+    if (confirm('تحذير: ده هيمسح الحساب وكل البيانات المشفّرة نهائياً من الجهاز ده عشان تعمل حساب جديد. متأكد؟')) {
+      wipeLocalAccount();
+      showAuthScreen();
+      showToast('تم مسح الحساب — تقدر تنشئ حساب جديد');
+    }
+  };
+
+  // شريط التبويب + أزرار سريعة
   $$('.tab-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
   $$('[data-go]').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.go)));
+  $('#sheetBackdrop').addEventListener('click', (e) => { if (e.target.id === 'sheetBackdrop') closeSheet(); });
+  $('#lockAppBtn').onclick = lockApp;
+  $('#settingsLockBtn').onclick = lockApp;
+  $('#changePassBtn').onclick = openChangePasswordSheet;
 
-  // إغلاق النافذة السفلية عند الضغط بالخارج
-  $('#sheetBackdrop').addEventListener('click', (e) => {
-    if (e.target.id === 'sheetBackdrop') closeSheet();
-  });
-
-  // تبديل المظهر من الهيدر
-  $('#themeToggleBtn').addEventListener('click', () => {
-    const order = ['auto', 'light', 'dark'];
-    const idx = order.indexOf(state.settings.theme || 'auto');
-    state.settings.theme = order[(idx + 1) % order.length];
+  $('#themeToggleBtn').onclick = () => {
+    const order = ['dark', 'light', 'auto'];
+    state.settings.theme = order[(order.indexOf(state.settings.theme || 'dark') + 1) % order.length];
     commit();
-    showToast(`المظهر: ${state.settings.theme === 'dark' ? 'داكن' : state.settings.theme === 'light' ? 'فاتح' : 'تلقائي'}`);
-  });
+  };
 
-  // أزرار الإضافة السريعة
-  $('#quickAddCardBtn').addEventListener('click', () => openCardSheet());
-  $('#addCardBtn').addEventListener('click', () => openCardSheet());
-  $('#qaPayment').addEventListener('click', () => openLogSheet('', 'payment'));
-  $('#qaPurchase').addEventListener('click', () => openLogSheet('', 'purchase'));
-  $('#qaImport').addEventListener('click', () => switchTab('advisor'));
-  $('#qaCalendar').addEventListener('click', () => {
-    if (!exportCardsToCalendar(state.cards, state.settings.currency)) {
-      showToast('أضف كارت أولاً عشان تصدّر ميعاد سداده');
-    } else {
-      showToast('تم تحميل ملف مواعيد التقويم (.ics)');
-    }
-  });
+  $('#quickAddCardBtn').onclick = () => openCardSheet();
+  $('#addCardBtn').onclick = () => openCardSheet();
+  $('#qaPayment').onclick = () => openLogSheet('', 'payment');
+  $('#qaPurchase').onclick = () => openLogSheet('', 'purchase');
+  $('#qaImport').onclick = () => switchTab('advisor');
+  $('#qaCalendar').onclick = () => {
+    if (!exportCardsToCalendar(state.cards, state.settings.currency)) showToast('أضف كارت أولاً');
+    else showToast('تم تحميل تنبيه التقويم (.ics)');
+  };
 
-  // تبويبات الحاسبة الداخلية
+  // الحاسبة
   $$('[data-calc-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.onclick = () => {
       $$('[data-calc-tab]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       $$('.calc-pane').forEach((p) => (p.style.display = 'none'));
       $(`#calc-${btn.dataset.calcTab}`).style.display = 'block';
-    });
+    };
   });
-
-  // مفاتيح الآلة الحاسبة السريعة
-  $$('#calcPad .calc-key').forEach((k) => k.addEventListener('click', () => handleCalcKey(k.dataset.key)));
-  $$('[data-calc-fx]').forEach((c) => c.addEventListener('click', () => handleCalcFx(c.dataset.calcFx)));
-  $('#calcSendToCard').addEventListener('click', () => {
-    try {
-      const val = Math.max(0, safeEvaluate(calcExpr));
-      openLogSheet('', 'purchase', val > 0 ? Math.round(val * 100) / 100 : '');
-    } catch {
-      showToast('احسب الرقم الأول');
-    }
-  });
-
-  // اختيار كارت في حاسبة الفائدة
-  $('#intCardPick').addEventListener('change', (e) => {
+  $$('#calcPad .calc-key').forEach((k) => (k.onclick = () => handleCalcKey(k.dataset.key)));
+  $$('[data-calc-fx]').forEach((c) => (c.onclick = () => handleCalcFx(c.dataset.calcFx)));
+  $('#calcSendToCard').onclick = () => {
+    try { openLogSheet('', 'purchase', Math.max(0, safeEvaluate(calcExpr)) || ''); } catch { showToast('احسب الرقم الأول'); }
+  };
+  $('#intCardPick').onchange = (e) => {
     const card = state.cards.find((c) => c.id === e.target.value);
     if (!card) return;
     $('#intBalance').value = card.balance;
     $('#intMonthlyRate').value = card.monthlyInterest;
     $('#intMinPct').value = card.minPaymentPct;
     runInterestComparison();
-  });
-  $('#runInterestCalc').addEventListener('click', runInterestComparison);
-  $('#runInstallmentCalc').addEventListener('click', runInstallmentCalc);
-  $('#runUtilCalc').addEventListener('click', runUtilCalc);
+  };
+  $('#runInterestCalc').onclick = runInterestComparison;
+  $('#runInstallmentCalc').onclick = runInstallmentCalc;
+  $('#runUtilCalc').onclick = runUtilCalc;
 
-  // استيراد Money Manager
-  const handleFile = async (file) => {
+  // Money Manager
+  const handleMmFile = async (file) => {
     if (!file) return;
     try {
       const txs = await importMoneyManagerFile(file);
       state.mmTransactions = txs;
       state.lastImportDate = new Date().toISOString();
       commit();
-      showToast(`تم استيراد ${txs.length} حركة من Money Manager بنجاح!`);
+      showToast(`تم استيراد ${txs.length} حركة من Money Manager`);
     } catch (err) {
       showToast(err.message || 'تعذر قراءة الملف');
     }
   };
-  $('#mmFileInput').addEventListener('change', (e) => {
-    handleFile(e.target.files?.[0]);
-    e.target.value = '';
-  });
+  $('#mmFileInput').onchange = (e) => { handleMmFile(e.target.files?.[0]); e.target.value = ''; };
   const dz = $('#mmDropZone');
-  dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
-  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
-  dz.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dz.classList.remove('dragover');
-    handleFile(e.dataTransfer?.files?.[0]);
-  });
+  dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('dragover'); };
+  dz.ondragleave = () => dz.classList.remove('dragover');
+  dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('dragover'); handleMmFile(e.dataTransfer?.files?.[0]); };
+  $('#mmPasteOpenBtn').onclick = openPasteMmSheet;
 
-  $('#mmPasteOpenBtn').addEventListener('click', openPasteMmSheet);
-  $('#mmDemoBtn').addEventListener('click', () => {
-    const sample = createSampleState();
-    state.mmTransactions = sample.mmTransactions;
-    if (!state.settings.monthlyIncome) state.settings.monthlyIncome = sample.settings.monthlyIncome;
-    if (!state.settings.fixedEssentials) state.settings.fixedEssentials = sample.settings.fixedEssentials;
-    commit();
-    showToast('تم تحميل بيانات Money Manager التجريبية');
-  });
-
-  $('#advIncome').addEventListener('input', (e) => {
-    state.settings.monthlyIncome = Number(e.target.value) || 0;
-    saveState(state);
-    renderAdvisorKeepInputs();
-  });
-  $('#advEssentials').addEventListener('input', (e) => {
-    state.settings.fixedEssentials = Number(e.target.value) || 0;
-    saveState(state);
-    renderAdvisorKeepInputs();
-  });
-  $$('[data-strategy]').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.settings.strategy = b.dataset.strategy;
-      commit();
-    });
-  });
-  $('#txSearchInput').addEventListener('input', renderTransactionsList);
-  $('#clearMmBtn').addEventListener('click', () => {
-    if (!state.mmTransactions.length) return;
-    if (confirm('هل تريد مسح جميع معاملات Money Manager المستوردة؟')) {
+  $('#advIncome').oninput = (e) => { state.settings.monthlyIncome = Number(e.target.value) || 0; persistVault(); renderAdvisorResults(); renderHome(); };
+  $('#advEssentials').oninput = (e) => { state.settings.fixedEssentials = Number(e.target.value) || 0; persistVault(); renderAdvisorResults(); renderHome(); };
+  $$('[data-strategy]').forEach((b) => { b.onclick = () => { state.settings.strategy = b.dataset.strategy; commit(); }; });
+  $('#txSearchInput').oninput = renderTransactionsList;
+  $('#clearMmBtn').onclick = () => {
+    if (state.mmTransactions.length && confirm('مسح كل المعاملات المستوردة؟')) {
       state.mmTransactions = [];
       commit();
-      showToast('تم مسح المعاملات المستوردة');
+      showToast('تم مسح المعاملات');
     }
-  });
+  };
 
-  // الإعدادات والنسخ الاحتياطي
-  $('#currencySelect').addEventListener('change', (e) => {
-    state.settings.currency = e.target.value;
-    commit();
-  });
-  $('#themeSelect').addEventListener('change', (e) => {
-    state.settings.theme = e.target.value;
-    commit();
-  });
-  $('#exportCalendarAllBtn').addEventListener('click', () => {
-    if (!exportCardsToCalendar(state.cards, state.settings.currency)) {
-      showToast('لا توجد كروت لتصدير مواعيدها');
-    } else {
-      showToast('تم تحميل ملف كل المواعيد (.ics)');
-    }
-  });
-  $('#exportBackupBtn').addEventListener('click', () => {
-    downloadJsonBackup(state);
-    showToast('تم تحميل النسخة الاحتياطية (.json)');
-  });
-  $('#importBackupBtn').addEventListener('click', () => $('#backupFileInput').click());
-  $('#backupFileInput').addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // الإعدادات والحساب
+  $('#currencySelect').onchange = (e) => { state.settings.currency = e.target.value; commit(); };
+  $('#themeSelect').onchange = (e) => { state.settings.theme = e.target.value; commit(); };
+  $('#exportCalendarAllBtn').onclick = () => {
+    if (!exportCardsToCalendar(state.cards, state.settings.currency)) showToast('لا توجد كروت بعد');
+    else showToast('تم تحميل ملف المواعيد (.ics)');
+  };
+  $('#exportBackupBtn').onclick = () => {
     try {
-      const parsed = JSON.parse(await file.text());
-      state = { ...createEmptyState(), ...parsed };
-      commit();
-      showToast('تم استرجاع النسخة الاحتياطية بنجاح');
-    } catch {
-      showToast('ملف النسخة الاحتياطية غير صالح');
+      downloadEncryptedBackup();
+      showToast('تم تحميل النسخة الاحتياطية المشفّرة (.gemy.json)');
+    } catch (err) {
+      showToast(err.message);
     }
+  };
+  $('#importBackupBtn').onclick = () => $('#backupFileInput').click();
+  $('#backupFileInput').onchange = (e) => {
+    handleEncryptedRestoreFile(e.target.files?.[0], (res) => enterApp(res));
     e.target.value = '';
-  });
-  $('#loadSampleDataBtn').addEventListener('click', () => {
-    if (confirm('هل تريد استبدال البيانات الحالية ببيانات مصرية تجريبية؟')) {
-      state = createSampleState();
-      commit();
-      showToast('تم تحميل البيانات التجريبية');
-    }
-  });
-  $('#resetAllBtn').addEventListener('click', () => {
-    if (confirm('تحذير: سيتم مسح كل الكروت والمعاملات من هذا الجهاز. متأكد؟')) {
+  };
+  $('#resetAllBtn').onclick = () => {
+    if (confirm('تحذير نهائي: سيتم حذف حسابك وكل بياناتك المشفّرة من هذا الجهاز. متأكد؟')) {
+      wipeLocalAccount();
+      sessionKey = null;
+      currentAccount = null;
       state = createEmptyState();
-      commit();
-      showToast('تم المسح بنجاح — ابدأ بإضافة كروتك');
+      showAuthScreen();
+      showToast('تم حذف الحساب وكل البيانات');
     }
-  });
+  };
 }
 
-/** تحديث نتائج الأولويات أثناء الكتابة بدون فقدان الـ focus من الحقل */
-function renderAdvisorKeepInputs() {
-  const cur = state.settings.currency;
-  const a = analyzeSpendingAndPriorities(state);
-  $('#advisorSummary').innerHTML = `
-    <div class="result-grid" style="margin-top:0;">
-      <div class="result-metric">
-        <span class="result-metric-label">صافي الصرف الحر الآمن</span>
-        <span class="result-metric-val ok num">${esc(formatMoney(a.safeToSpend, cur))}</span>
-      </div>
-      <div class="result-metric">
-        <span class="result-metric-label">إجمالي الكشف القريب</span>
-        <span class="result-metric-val danger num">${esc(formatMoney(a.totalStatementDue, cur))}</span>
-      </div>
-      <div class="result-metric">
-        <span class="result-metric-label">الضروريات (Money Manager)</span>
-        <span class="result-metric-val num">${a.needPct.toFixed(0)}%</span>
-      </div>
-      <div class="result-metric">
-        <span class="result-metric-label">الكماليات والرفاهية</span>
-        <span class="result-metric-val gold num">${a.wantPct.toFixed(0)}%</span>
-      </div>
-    </div>
-  `;
-  $('#advisorPriorities').innerHTML = `
-    <div class="section-head"><h2 class="section-title">ترتيب الأولويات الآن</h2></div>
-    ${a.priorities
-      .map(
-        (p, idx) => `
-      <div class="priority-card">
-        <div class="priority-rank ${p.rankType === 'urgent' ? 'urgent' : p.rankType === 'gold' ? 'gold' : ''}">${idx + 1}</div>
-        <div class="priority-body">
-          <p class="priority-title">${esc(p.title)}</p>
-          <p class="priority-desc">${esc(p.desc)}</p>
-        </div>
-        <div class="priority-amount num">${p.amount > 0 ? esc(formatMoney(p.amount, cur)) : ''}</div>
-      </div>`
-      )
-      .join('')}
-  `;
-  renderHome();
-}
-
-/* ==========================================================================
-   تسجيل الـ Service Worker وتشغيل التطبيق
-   ========================================================================== */
 function registerSW() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.log('Service Worker غير مفعل حالياً:', err.message);
-    });
+    navigator.serviceWorker.register('./sw.js?v=2').then((reg) => reg.update()).catch(() => {});
   }
 }
 
+// نقطة البداية: دائماً اعرض شاشة الحساب (إنشاء أو فتح قفل) — صفر بيانات مكشوفة أو تجريبية
+applyTheme();
 bindEvents();
-renderAll();
-runInterestComparison();
-runInstallmentCalc();
-runUtilCalc();
+showAuthScreen();
 registerSW();
